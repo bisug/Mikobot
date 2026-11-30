@@ -3,7 +3,7 @@
 
 # Runtime
 beautifulsoup4==4.15.0
-cachetools==8.0.2
+cachetools==8.0.3
 
 # Database
 psycopg[binary,pool]==3.3.9
