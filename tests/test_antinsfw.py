@@ -161,6 +161,28 @@ async def test_detect_nsfw_deletes_and_notifies_even_for_dev_user():
     )
 
 
+async def test_detect_nsfw_stores_flagged_media_id():
+    client = AsyncMock()
+    msg = _nsfw_message(user_id=123456, photo_id="photo_file_id", unique_id="uniq_1")
+
+    with (
+        patch("Database.sql.toggle_sql.is_nsfw_on", return_value=True),
+        patch("Mikobot.plugins.antinsfw.prepare_scan_file", return_value=SCAN_PATH),
+        patch("Mikobot.plugins.antinsfw._scan", return_value=NSFW_PREDICTION),
+        patch("Mikobot.plugins.antinsfw.nsfw_sql.log_flagged_media") as log_flagged,
+    ):
+        await antinsfw.detect_nsfw(client, msg)
+
+    log_flagged.assert_called_once()
+    kwargs = log_flagged.call_args[1]
+    assert kwargs["chat_id"] == NSFW_CHAT_ID
+    assert kwargs["user_id"] == 123456
+    assert kwargs["file_id"] == "photo_file_id"
+    assert kwargs["file_unique_id"] == "uniq_1"
+    assert kwargs["media_type"] == "image"
+    assert kwargs["nsfw_score"] == NSFW_PREDICTION.nsfw
+
+
 async def test_detect_nsfw_warns_when_bot_cannot_delete():
     client = AsyncMock()
     msg = _nsfw_message()

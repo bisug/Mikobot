@@ -8,6 +8,7 @@ from pathlib import Path
 from pyrogram import filters
 from pyrogram.enums import ChatMemberStatus
 
+import Database.sql.nsfw_sql as nsfw_sql
 import Database.sql.toggle_sql as sql
 from Mikobot import BOT_USERNAME
 from Mikobot.events import on_message
@@ -270,7 +271,8 @@ async def detect_nsfw(client, message):
         return
     if not message.from_user and not message.sender_chat:
         return
-    if not get_media_from_message(message)[0]:
+    file_id, media_type = get_media_from_message(message)
+    if not file_id:
         return
 
     unique_id = get_media_unique_id(message)
@@ -295,6 +297,23 @@ async def detect_nsfw(client, message):
 
     if result.nsfw < NSFW_THRESHOLD:
         return
+
+    try:
+        nsfw_sql.log_flagged_media(
+            chat_id=message.chat.id,
+            message_id=message.id,
+            user_id=getattr(message.from_user, "id", None),
+            file_id=file_id,
+            file_unique_id=unique_id,
+            media_type=media_type,
+            nsfw_score=float(result.nsfw),
+        )
+    except Exception:
+        LOGGER.exception(
+            "Failed to store flagged media id for message %s in chat %s",
+            message.id,
+            message.chat.id,
+        )
 
     deleted = True
     try:

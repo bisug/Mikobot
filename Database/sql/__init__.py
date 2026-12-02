@@ -482,6 +482,7 @@ def create_all_tables() -> None:
             locks_sql,
             log_channel_sql,
             notes_sql,
+            nsfw_sql,
             raid_sql,
             rules_sql,
             sangmata_sql,
