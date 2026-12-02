@@ -5,7 +5,8 @@ from pyrogram.enums import ButtonStyle, ParseMode
 from pyrogram.errors import RPCError
 from pyrogram.types import InlineKeyboardButton
 
-from Mikobot import BOT_USERNAME, NO_LOAD
+import Mikobot
+from Mikobot import NO_LOAD
 from Mikobot.utils.consts import MessageLimit
 
 
@@ -156,7 +157,7 @@ def revert_buttons(buttons):
 def build_keyboard_parser(chat_id, buttons):
     for btn in buttons:
         if btn.url == "{rules}":
-            btn.url = f"http://t.me/{BOT_USERNAME}?start={chat_id}"
+            btn.url = f"http://t.me/{Mikobot.BOT_USERNAME}?start={chat_id}"
     return build_keyboard(buttons)
 
 

@@ -159,7 +159,7 @@ async def get(
         else:
             keyb = build_keyboard(buttons)
 
-        keyboard = InlineKeyboardMarkup(inline_keyboard=keyb)
+        keyboard = InlineKeyboardMarkup(inline_keyboard=keyb) if keyb else None
 
         try:
             in_pm = private and bool(message.from_user)

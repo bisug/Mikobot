@@ -285,3 +285,49 @@ def test_command_aliases_registered(plugins):
     assert has_alias(plugins.captcha.captcha_buttons, "setcaptchatext")
     assert has_alias(plugins.blacklist.add_blacklist, "addblocklist")
     assert has_alias(plugins.blacklist.unblacklist, "rmblocklist")
+
+
+async def test_reply_filter_omits_empty_reply_markup(plugins, monkeypatch):
+    from Mikobot.plugins.helper_funcs.msg_types import Types
+
+    cf = plugins.cust_filters
+    filt = SimpleNamespace(
+        keyword="test1",
+        reply_text="hi",
+        file_type=Types.TEXT,
+        file_id=None,
+        reply=None,
+        has_buttons=False,
+    )
+    sql = MagicMock()
+    sql.get_chat_triggers.return_value = ["test1"]
+    sql.get_filter.return_value = filt
+    sql.get_buttons.return_value = []
+    monkeypatch.setattr(cf, "sql", sql)
+    monkeypatch.setattr(cf, "extract_text", AsyncMock(return_value="test1"))
+    monkeypatch.setattr(cf.MessageHandlerChecker, "check_user", lambda _uid: False)
+
+    message = MagicMock()
+    message.chat = SimpleNamespace(
+        id=-1001, type=ChatType.SUPERGROUP, title="Grp", is_forum=False
+    )
+    message.from_user = SimpleNamespace(
+        id=42, first_name="Alice", last_name=None, username="alice"
+    )
+    message.reply_text = AsyncMock()
+
+    await cf.reply_filter(MagicMock(), message)
+
+    message.reply_text.assert_awaited_once()
+    assert message.reply_text.await_args.kwargs["reply_markup"] is None
+
+
+def test_build_keyboard_parser_uses_live_bot_username(monkeypatch):
+    from Mikobot.plugins.helper_funcs.misc import build_keyboard_parser
+
+    monkeypatch.setattr("Mikobot._BOT_INFO", (1, "Mikobot", "LiveBot"))
+    btn = SimpleNamespace(name="Rules", url="{rules}", same_line=False)
+
+    rows = build_keyboard_parser(-100123, [btn])
+
+    assert rows[0][0].url == "http://t.me/LiveBot?start=-100123"

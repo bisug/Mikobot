@@ -348,7 +348,7 @@ async def reply_filter(client, message: Message):
                     sql.get_buttons, chat.id, filt.keyword
                 )
                 keyb = build_keyboard_parser(chat.id, buttons)
-                keyboard = InlineKeyboardMarkup(inline_keyboard=keyb)
+                keyboard = InlineKeyboardMarkup(inline_keyboard=keyb) if keyb else None
 
                 if filt.reply_text:
                     if "%%%" in filt.reply_text:
@@ -506,7 +506,9 @@ async def reply_filter(client, message: Message):
                 elif filt.has_buttons:
                     buttons = sql.get_buttons(chat.id, filt.keyword)
                     keyb = build_keyboard_parser(chat.id, buttons)
-                    keyboard = InlineKeyboardMarkup(inline_keyboard=keyb)
+                    keyboard = (
+                        InlineKeyboardMarkup(inline_keyboard=keyb) if keyb else None
+                    )
 
                     try:
                         await client.send_message(

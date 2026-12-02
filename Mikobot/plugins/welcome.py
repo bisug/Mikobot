@@ -571,7 +571,7 @@ async def new_member(client, message: Message):
                 backup_message = random.choice(sql.DEFAULT_WELCOME_MESSAGES).format(
                     first=escape_markdown(first_name),
                 )
-                keyboard = InlineKeyboardMarkup(inline_keyboard=keyb)
+                keyboard = InlineKeyboardMarkup(inline_keyboard=keyb) if keyb else None
 
         else:
             welcome_bool = False
@@ -835,7 +835,7 @@ async def left_member(client, message: Message):
                 )
                 keyb = []
 
-            keyboard = InlineKeyboardMarkup(inline_keyboard=keyb)
+            keyboard = InlineKeyboardMarkup(inline_keyboard=keyb) if keyb else None
 
             await send(
                 message,
@@ -868,7 +868,7 @@ async def welcome(client, message: Message):
                 await message.reply_text(welcome_m)
             else:
                 keyb = build_keyboard(buttons)
-                keyboard = InlineKeyboardMarkup(inline_keyboard=keyb)
+                keyboard = InlineKeyboardMarkup(inline_keyboard=keyb) if keyb else None
                 await send(message, welcome_m, keyboard, sql.DEFAULT_WELCOME)
         else:
             buttons = await asyncio.to_thread(sql.get_welc_buttons, chat.id)
@@ -879,7 +879,7 @@ async def welcome(client, message: Message):
                 )
             else:
                 keyb = build_keyboard(buttons)
-                keyboard = InlineKeyboardMarkup(inline_keyboard=keyb)
+                keyboard = InlineKeyboardMarkup(inline_keyboard=keyb) if keyb else None
                 await ENUM_FUNC_MAP[welcome_type](
                     chat.id,
                     cust_content,
@@ -933,7 +933,7 @@ async def goodbye(client, message: Message):
 
             else:
                 keyb = build_keyboard(buttons)
-                keyboard = InlineKeyboardMarkup(inline_keyboard=keyb)
+                keyboard = InlineKeyboardMarkup(inline_keyboard=keyb) if keyb else None
                 await send(message, goodbye_m, keyboard, sql.DEFAULT_GOODBYE)
 
         else:
