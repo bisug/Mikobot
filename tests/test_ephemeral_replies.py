@@ -145,9 +145,7 @@ async def test_rich_message_path_is_opt_in(monkeypatch):
     card = InputRichMessage(blocks=[])
 
     assert (
-        await ephemeral_utils.send_ephemeral_rich(
-            _group_msg(), card, client=client
-        )
+        await ephemeral_utils.send_ephemeral_rich(_group_msg(), card, client=client)
         is None
     )
     client.send_rich_message.assert_not_awaited()
