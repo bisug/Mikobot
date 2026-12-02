@@ -3,9 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: [CHANGELOG.md]
+    paths-ignore: [CHANGELOG.md, README.md, docs/**]
   pull_request:
-    paths-ignore: [CHANGELOG.md]
+    paths-ignore: [CHANGELOG.md, README.md, docs/**]
 
 permissions:
   contents: read
@@ -59,18 +59,21 @@ jobs:
           import urllib.request
           from importlib.metadata import version
 
-          latest = json.load(
-              urllib.request.urlopen("https://pypi.org/pypi/kurigram/json", timeout=10)
-          )["info"]["version"]
           pinned = version("kurigram")
-          print(f"kurigram: pinned {pinned}, latest {latest}")
+          try:
+              latest = json.load(
+                  urllib.request.urlopen("https://pypi.org/pypi/kurigram/json", timeout=10)
+              )["info"]["version"]
+              print(f"kurigram: pinned {pinned}, latest {latest}")
+          except Exception as exc:
+              print(f"kurigram: pinned {pinned} (drift check skipped: {exc})")
           PY
       - name: Validate JSON manifests
         run: |
           python -m json.tool app.json >/dev/null
           python -m json.tool railway.json >/dev/null
       - name: Compile sources
-        run: python -m compileall -q .
+        run: python -m compileall -q -j 0 .
       - name: Check formatting
         run: ruff format --check .
       - name: Lint
@@ -134,7 +137,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      actions: write
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -156,4 +158,4 @@ jobs:
             echo "::error::unexpected image CMD: $cmd"
             exit 1
           fi
-          docker run --rm yaemiko:ci python -c "from pyrogram import Client; import sqlalchemy, psycopg; print('core dependencies present')"
+          docker run --rm yaemiko:ci sh -c 'ffmpeg -version >/dev/null && python -c "from pyrogram import Client; import sqlalchemy, psycopg, httpx, cachetools, pyrate_limiter; print(\"core dependencies present\")"'
