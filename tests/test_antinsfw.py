@@ -297,9 +297,7 @@ def test_select_best_thumb_logic():
     assert best == "optimal"
 
 
-async def test_prepare_scan_file_video_pipes_bmp_in_memory():
-    import io
-
+async def test_prepare_scan_file_video_pipes_sampled_frames_in_memory():
     with tempfile.TemporaryDirectory() as temp_dir:
         source_path = Path(temp_dir) / "source_video.media"
         source_path.write_bytes(b"fake_video_bytes")
@@ -309,23 +307,45 @@ async def test_prepare_scan_file_video_pipes_bmp_in_memory():
 
         msg = _media_message(
             spec=None,
-            video=MagicMock(file_size=500, file_id="video_123", thumbs=None),
+            video=MagicMock(
+                file_size=500, file_id="video_123", thumbs=None, duration=12
+            ),
         )
 
+        jpeg_one = b"\xff\xd8FRAME_ONE\xff\xd9"
+        jpeg_two = b"\xff\xd8FRAME_TWO\xff\xd9"
         fake_proc = AsyncMock()
         fake_proc.returncode = 0
-        fake_proc.communicate = AsyncMock(return_value=(b"BM_FAKE_BMP", b""))
+        fake_proc.communicate = AsyncMock(return_value=(jpeg_one + jpeg_two, b""))
 
         with patch(
             "asyncio.create_subprocess_exec", return_value=fake_proc
         ) as mock_exec:
             result = await antinsfw.prepare_scan_file(client, msg, temp_dir)
 
-        assert isinstance(result, io.BytesIO)
-        assert result.getvalue() == b"BM_FAKE_BMP"
+        assert result == [jpeg_one, jpeg_two]
         assert not source_path.exists()
         args = mock_exec.call_args[0]
         assert args[0] == "ffmpeg"
-        assert "bmp" in args
+        assert "mjpeg" in args
         assert "image2pipe" in args
         assert "pipe:1" in args
+        # 4 frames spread over the 12 s duration.
+        assert any(arg.startswith("fps=0.333333") for arg in args)
+
+
+async def test_scan_batches_frames_and_keeps_worst_score():
+    class FakeClassifier:
+        def classify(self, target):
+            raise AssertionError("single-frame path must not be used")
+
+        def classify_batch(self, targets):
+            assert targets == [b"one", b"two"]
+            return [Prediction(sfw=0.9, nsfw=0.1), Prediction(sfw=0.2, nsfw=0.8)]
+
+    with patch(
+        "Mikobot.plugins.antinsfw.get_classifier", return_value=FakeClassifier()
+    ):
+        result = await antinsfw._scan([b"one", b"two"])
+
+    assert result.nsfw == 0.8

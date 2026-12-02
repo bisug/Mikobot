@@ -1,5 +1,5 @@
 import asyncio
-import io
+import os
 import tempfile
 import threading
 from collections import OrderedDict
@@ -20,8 +20,19 @@ classifier = None
 NSFW_THRESHOLD = 0.55
 MAX_FILE_SIZE = 10 * 1024 * 1024
 SCAN_CACHE_MAX = 2000
+# The model resizes to 256 and centre-crops 224, so a smaller source is upscaled
+# and loses detail. 256 is the smallest thumb that still feeds it real pixels.
+MIN_THUMB_SIZE = 256
+# One ONNX session already spreads over several cores; more than two at once
+# only thrashes the CPU during a media burst.
+SCAN_SLOTS = asyncio.Semaphore(max(1, min(2, (os.cpu_count() or 2) // 2)))
+# Videos without a usable thumbnail are sampled at several points: a single
+# first frame misses content that appears later.
+VIDEO_SAMPLE_FRAMES = 4
+VIDEO_SAMPLE_WINDOW = 60
 SCAN_CACHE: OrderedDict[str, object] = OrderedDict()
 _CACHE_LOCK = threading.Lock()
+_CLASSIFIER_LOCK = threading.Lock()
 
 
 def get_cached_result(unique_id: str | None):
@@ -46,31 +57,43 @@ def set_cached_result(unique_id: str | None, result):
 
 def get_classifier():
     global classifier
-    if classifier is None:
-        try:
-            from opennsfw_onnx import NSFWClassifier
+    if classifier is not None:
+        return classifier
+    # Two concurrent first messages must not load the model twice.
+    with _CLASSIFIER_LOCK:
+        if classifier is None:
+            try:
+                from opennsfw_onnx import NSFWClassifier
 
-            classifier = NSFWClassifier(
-                intra_op_num_threads=2,
-                jpeg_reencode=False,
-            )
-            classifier.warmup()
-        except ImportError as error:
-            raise RuntimeError(
-                "NSFW scanning is unavailable (requires opennsfw-onnx and onnxruntime)."
-            ) from error
+                classifier = NSFWClassifier(
+                    # This small model scales poorly past two cores and four
+                    # threads measured slower than two on a 4-core host.
+                    intra_op_num_threads=2,
+                    jpeg_reencode=False,
+                )
+                classifier.warmup()
+            except ImportError as error:
+                raise RuntimeError(
+                    "NSFW scanning is unavailable (requires opennsfw-onnx and onnxruntime)."
+                ) from error
     return classifier
 
 
-def _classify_sync(target):
-    if hasattr(target, "seek"):
-        target.seek(0)
+def _classify_sync(targets):
     c = get_classifier()
-    return c.classify(target)
+    for target in targets:
+        if hasattr(target, "seek"):
+            target.seek(0)
+    if len(targets) == 1:
+        return c.classify(targets[0])
+    # One batched session.run for every sampled frame, worst score wins.
+    return max(c.classify_batch(targets), key=lambda prediction: prediction.nsfw)
 
 
 async def _scan(target):
-    return await asyncio.to_thread(_classify_sync, target)
+    targets = target if isinstance(target, (list, tuple)) else [target]
+    async with SCAN_SLOTS:
+        return await asyncio.to_thread(_classify_sync, targets)
 
 
 def select_best_thumb(thumbs):
@@ -85,7 +108,7 @@ def select_best_thumb(thumbs):
             fid
             and isinstance(w, (int, float))
             and isinstance(h, (int, float))
-            and max(w, h) >= 200
+            and max(w, h) >= MIN_THUMB_SIZE
         ):
             sized.append((max(w, h), fid))
     if sized:
@@ -178,6 +201,30 @@ def get_media_from_message(message):
     return None, None
 
 
+def _media_duration(message) -> float | None:
+    for attr in ("video", "animation", "video_note"):
+        obj = getattr(message, attr, None)
+        duration = getattr(obj, "duration", None) if obj else None
+        if isinstance(duration, (int, float)) and duration > 0:
+            return float(duration)
+    return None
+
+
+def _split_jpegs(data: bytes) -> list[bytes]:
+    """Cut concatenated JPEG frames out of one image2pipe stream."""
+    frames = []
+    start = 0
+    while True:
+        begin = data.find(b"\xff\xd8", start)
+        if begin < 0:
+            return frames
+        end = data.find(b"\xff\xd9", begin + 2)
+        if end < 0:
+            return frames
+        frames.append(data[begin : end + 2])
+        start = end + 2
+
+
 async def prepare_scan_file(client, message, temp_dir=None):
     file_id, media_type = get_media_from_message(message)
     if not file_id:
@@ -216,6 +263,9 @@ async def prepare_scan_file(client, message, temp_dir=None):
         except Exception:
             pass
 
+    duration = _media_duration(message)
+    window = min(duration, VIDEO_SAMPLE_WINDOW) if duration else VIDEO_SAMPLE_WINDOW
+    fps = VIDEO_SAMPLE_FRAMES / max(window, 1.0)
     process = await asyncio.create_subprocess_exec(
         "ffmpeg",
         "-y",
@@ -223,12 +273,23 @@ async def prepare_scan_file(client, message, temp_dir=None):
         "error",
         "-i",
         str(downloaded),
-        "-frames:v",
-        "1",
+        "-t",
+        f"{window:.3f}",
+        "-an",
+        "-sn",
+        "-threads",
+        "2",
         "-vf",
-        "scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease:flags=fast_bilinear",
+        (
+            f"fps={fps:.6f},"
+            "scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease:flags=fast_bilinear"
+        ),
+        "-frames:v",
+        str(VIDEO_SAMPLE_FRAMES),
         "-c:v",
-        "bmp",
+        "mjpeg",
+        "-q:v",
+        "2",
         "-f",
         "image2pipe",
         "pipe:1",
@@ -236,7 +297,7 @@ async def prepare_scan_file(client, message, temp_dir=None):
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        stdout, _ = await asyncio.wait_for(process.communicate(), timeout=10)
+        stdout, _ = await asyncio.wait_for(process.communicate(), timeout=15)
     except asyncio.TimeoutError:
         process.kill()
         await process.wait()
@@ -250,7 +311,9 @@ async def prepare_scan_file(client, message, temp_dir=None):
 
     if process.returncode != 0 or not stdout:
         return None
-    return io.BytesIO(stdout)
+    frames = _split_jpegs(stdout)
+    # A static video yields identical frames; classify each distinct one only.
+    return list(dict.fromkeys(frames)) or None
 
 
 @on_message(
@@ -299,7 +362,8 @@ async def detect_nsfw(client, message):
         return
 
     try:
-        nsfw_sql.log_flagged_media(
+        await asyncio.to_thread(
+            nsfw_sql.log_flagged_media,
             chat_id=message.chat.id,
             message_id=message.id,
             user_id=getattr(message.from_user, "id", None),
