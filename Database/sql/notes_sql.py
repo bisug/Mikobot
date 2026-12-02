@@ -37,7 +37,14 @@ from sqlalchemy import (
     select,
 )
 
-from Database.sql import BASE, SESSION, ensure_index, unit_of_work_guard
+from Database.sql import (
+    BASE,
+    SESSION,
+    ensure_columns,
+    ensure_index,
+    run_migration,
+    unit_of_work_guard,
+)
 from Mikobot.plugins.helper_funcs.msg_types import Types
 
 
@@ -70,6 +77,7 @@ class Buttons(BASE):
     name = Column(UnicodeText, nullable=False)
     url = Column(UnicodeText, nullable=False)
     same_line = Column(Boolean, default=False)
+    style = Column(String(16), nullable=True)
     __table_args__ = (
         ForeignKeyConstraint(
             ["chat_id", "note_name"],
@@ -79,12 +87,20 @@ class Buttons(BASE):
         ),
     )
 
-    def __init__(self, chat_id, note_name, name, url, same_line=False):
+    def __init__(self, chat_id, note_name, name, url, same_line=False, style=None):
         self.chat_id = str(chat_id)
         self.note_name = note_name
         self.name = name
         self.url = url
         self.same_line = same_line
+        self.style = style
+
+
+def _ensure_columns() -> None:
+    ensure_columns("note_urls", Buttons)
+
+
+run_migration(_ensure_columns)
 
 
 # get_note and rm_note compare lower(name), which the (chat_id, name) primary
@@ -125,8 +141,12 @@ def add_note_to_db(chat_id, note_name, note_data, msgtype, buttons=None, file=No
             file=file,
         )
         SESSION.add(note)
-        for b_name, url, same_line in buttons:
-            SESSION.add(Buttons(chat_id, note_name, b_name, url, same_line))
+        for btn in buttons:
+            b_name, url, same_line, *style_opt = btn
+            style = style_opt[0] if style_opt else None
+            SESSION.add(
+                Buttons(chat_id, note_name, b_name, url, same_line, style=style)
+            )
         SESSION.commit()
 
 
@@ -181,9 +201,9 @@ def get_all_chat_notes(chat_id):
 
 
 @unit_of_work_guard
-def add_note_button_to_db(chat_id, note_name, b_name, url, same_line):
+def add_note_button_to_db(chat_id, note_name, b_name, url, same_line, style=None):
     with BUTTONS_INSERTION_LOCK:
-        button = Buttons(chat_id, note_name, b_name, url, same_line)
+        button = Buttons(chat_id, note_name, b_name, url, same_line, style=style)
         SESSION.add(button)
         SESSION.commit()
 

@@ -4,6 +4,7 @@ from pyrogram.types import Message
 
 from Mikobot.plugins.helper_funcs.string_handling import (
     button_markdown_parser,
+    calc_utf16_offset,
     caption_entities_map,
     entities_map,
 )
@@ -43,9 +44,7 @@ def get_note_type(msg: Message):
 
     buttons = []
     if len(args) >= 3:
-        offset = len(args[2]) - len(
-            raw_text,
-        )  # set correct offset relative to command + notename
+        offset = calc_utf16_offset(raw_text, args[2])
         text, buttons = button_markdown_parser(
             args[2],
             entities=entities_map(msg) or caption_entities_map(msg),
@@ -57,7 +56,9 @@ def get_note_type(msg: Message):
             data_type = Types.TEXT
 
     elif msg.reply_to_message and not msg.reply_to_message.forum_topic_created:
-        entities = entities_map(msg.reply_to_message)
+        entities = entities_map(msg.reply_to_message) or caption_entities_map(
+            msg.reply_to_message
+        )
         msgtext = msg.reply_to_message.text or msg.reply_to_message.caption
         if len(args) >= 2 and msg.reply_to_message.text:  # not caption, text
             text, buttons = button_markdown_parser(msgtext, entities=entities)
@@ -158,22 +159,25 @@ def get_welcome_type(msg: Message):
     buttons = []
     if args:
         if msg.reply_to_message and not msg.reply_to_message.forum_topic_created:
-            argumen = (
-                msg.reply_to_message.caption if msg.reply_to_message.caption else ""
-            )
+            argumen = msg.reply_to_message.text or msg.reply_to_message.caption or ""
             offset = 0  # No offset needed; the target is in the reply.
-            entities = entities_map(msg.reply_to_message)
-        else:
+            entities = entities_map(msg.reply_to_message) or caption_entities_map(
+                msg.reply_to_message
+            )
+            text, buttons = button_markdown_parser(
+                argumen,
+                entities=entities,
+                offset=offset,
+            )
+        elif isinstance(args, list) and len(args) >= 2:
             argumen = args[1]
-            offset = len(argumen) - len(
-                msg.text,
-            )  # set correct offset relative to command + notename
+            offset = calc_utf16_offset(msg.text, argumen)
             entities = entities_map(msg)
-        text, buttons = button_markdown_parser(
-            argumen,
-            entities=entities,
-            offset=offset,
-        )
+            text, buttons = button_markdown_parser(
+                argumen,
+                entities=entities,
+                offset=offset,
+            )
 
     if not data_type:
         if text and buttons:

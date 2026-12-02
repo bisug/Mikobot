@@ -34,6 +34,8 @@ from Mikobot.plugins.helper_funcs.msg_types import (
 )
 from Mikobot.plugins.helper_funcs.string_handling import (
     button_markdown_parser,
+    calc_utf16_offset,
+    caption_entities_map,
     entities_map,
     escape_invalid_curly_brackets,
     markdown_to_html,
@@ -184,89 +186,56 @@ async def filter_cmd(client, message: Message):
         keyword = extracted[0].lower()
 
     text, file_type, file_id, media_spoiler = get_filter_type(msg)
-    if not msg.reply_to_message and len(extracted) >= 2:
-        offset = len(extracted[1]) - len(msg.text)
-        text, buttons = button_markdown_parser(
-            extracted[1],
-            entities=entities_map(msg),
-            offset=offset,
-        )
-        text = text.strip()
-        if not text:
-            await send_message(
-                message,
-                "A filter needs a message. Buttons alone are not enough.",
+    if not msg.reply_to_message or msg.reply_to_message.forum_topic_created:
+        if len(extracted) >= 2:
+            offset = calc_utf16_offset(msg.text, extracted[1])
+            text, buttons = button_markdown_parser(
+                extracted[1],
+                entities=entities_map(msg),
+                offset=offset,
             )
-            return
-
-    if len(args) >= 2:
-        if msg.reply_to_message:
-            if msg.reply_to_message.forum_topic_created:
-                offset = len(extracted[1]) - len(msg.text)
-
-                text, buttons = button_markdown_parser(
-                    extracted[1], entities=entities_map(msg), offset=offset
+            text = text.strip()
+            if not text:
+                await send_message(
+                    message,
+                    "A filter needs a message. Buttons alone are not enough.",
                 )
-
-                text = text.strip()
-                if not text:
-                    await send_message(
-                        message,
-                        "A filter needs a message. Buttons alone are not enough.",
-                    )
-                    return
-            else:
-                pass
-
-    elif msg.reply_to_message and len(args) >= 1:
-        if msg.reply_to_message.text:
-            text_to_parsing = msg.reply_to_message.text
-        elif msg.reply_to_message.caption:
-            text_to_parsing = msg.reply_to_message.caption
-        else:
-            text_to_parsing = ""
-        offset = len(text_to_parsing)
-        text, buttons = button_markdown_parser(
-            text_to_parsing,
-            entities=entities_map(msg),
-            offset=offset,
-        )
-        text = text.strip()
-
-    elif not text and not file_type:
-        await send_message(
-            message,
-            "Provide a keyword for this filter's reply.",
-        )
-        return
-
-    elif msg.reply_to_message:
-        if msg.reply_to_message.forum_topic_created:
+                return
+        elif not text and file_type is None:
+            await send_message(
+                message,
+                "Provide a keyword for this filter's reply.",
+            )
             return
-
-        if msg.reply_to_message.text:
-            text_to_parsing = msg.reply_to_message.text
-        elif msg.reply_to_message.caption:
-            text_to_parsing = msg.reply_to_message.caption
-        else:
-            text_to_parsing = ""
-        offset = len(text_to_parsing)
+    else:
+        text_to_parsing = (
+            msg.reply_to_message.text or msg.reply_to_message.caption or ""
+        )
+        reply_entities = entities_map(msg.reply_to_message) or caption_entities_map(
+            msg.reply_to_message
+        )
         text, buttons = button_markdown_parser(
             text_to_parsing,
-            entities=entities_map(msg),
-            offset=offset,
+            entities=reply_entities,
+            offset=0,
         )
         text = text.strip()
-        if (msg.reply_to_message.text or msg.reply_to_message.caption) and not text:
+        if file_type is None:
+            await send_message(
+                message,
+                "Provide a keyword for this filter's reply.",
+            )
+            return
+        if (
+            (msg.reply_to_message.text or msg.reply_to_message.caption)
+            and file_type == Types.TEXT
+            and not text
+        ):
             await send_message(
                 message,
                 "A filter needs a message. Buttons alone are not enough.",
             )
             return
-
-    else:
-        await send_message(message, "Invalid filter.")
-        return
 
     add = await addnew_filter(
         message, chat_id, keyword, text, file_type, file_id, buttons, media_spoiler

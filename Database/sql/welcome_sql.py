@@ -42,6 +42,7 @@ from Database.sql import (
     BASE,
     ENGINE,
     SESSION,
+    ensure_columns,
     ensure_index,
     run_migration,
     unit_of_work_guard,
@@ -107,12 +108,14 @@ class WelcomeButtons(BASE):
     name = Column(UnicodeText, nullable=False)
     url = Column(UnicodeText, nullable=False)
     same_line = Column(Boolean, default=False)
+    style = Column(String(16), nullable=True)
 
-    def __init__(self, chat_id, name, url, same_line=False):
+    def __init__(self, chat_id, name, url, same_line=False, style=None):
         self.chat_id = str(chat_id)
         self.name = name
         self.url = url
         self.same_line = same_line
+        self.style = style
 
 
 class GoodbyeButtons(BASE):
@@ -126,12 +129,22 @@ class GoodbyeButtons(BASE):
     name = Column(UnicodeText, nullable=False)
     url = Column(UnicodeText, nullable=False)
     same_line = Column(Boolean, default=False)
+    style = Column(String(16), nullable=True)
 
-    def __init__(self, chat_id, name, url, same_line=False):
+    def __init__(self, chat_id, name, url, same_line=False, style=None):
         self.chat_id = str(chat_id)
         self.name = name
         self.url = url
         self.same_line = same_line
+        self.style = style
+
+
+def _ensure_button_columns() -> None:
+    ensure_columns("welcome_urls", WelcomeButtons)
+    ensure_columns("leave_urls", GoodbyeButtons)
+
+
+run_migration(_ensure_button_columns)
 
 
 class WelcomeMute(BASE):
@@ -477,12 +490,14 @@ def set_custom_welcome(
             for btn in prev_buttons:
                 SESSION.delete(btn)
 
-            for b_name, url, same_line in buttons:
+            for btn in buttons:
+                b_name, url, same_line, *style_opt = btn
+                style = style_opt[0] if style_opt else None
                 # The name and the url are NOT NULL, and a malformed button
                 # tuple used to take the whole save down.
                 if not b_name or not url:
                     continue
-                button = WelcomeButtons(chat_id, b_name, url, same_line)
+                button = WelcomeButtons(chat_id, b_name, url, same_line, style=style)
                 SESSION.add(button)
 
         SESSION.commit()
@@ -515,10 +530,12 @@ def set_custom_gdbye(chat_id, custom_goodbye, goodbye_type, buttons=None):
             for btn in prev_buttons:
                 SESSION.delete(btn)
 
-            for b_name, url, same_line in buttons:
+            for btn in buttons:
+                b_name, url, same_line, *style_opt = btn
+                style = style_opt[0] if style_opt else None
                 if not b_name or not url:
                     continue
-                button = GoodbyeButtons(chat_id, b_name, url, same_line)
+                button = GoodbyeButtons(chat_id, b_name, url, same_line, style=style)
                 SESSION.add(button)
 
         SESSION.commit()

@@ -124,34 +124,45 @@ async def send_to_list(
             pass  # ignore users who fail
 
 
+_BUTTON_STYLES = {
+    "default": ButtonStyle.DEFAULT,
+    "primary": ButtonStyle.PRIMARY,
+    "success": ButtonStyle.SUCCESS,
+    "danger": ButtonStyle.DANGER,
+}
+
+
+def _resolve_button_style(btn) -> ButtonStyle:
+    raw_style = getattr(btn, "style", None)
+    if isinstance(raw_style, ButtonStyle):
+        return raw_style
+    if isinstance(raw_style, str):
+        return _BUTTON_STYLES.get(raw_style.lower(), ButtonStyle.PRIMARY)
+    return ButtonStyle.PRIMARY
+
+
 def build_keyboard(buttons):
     keyb = []
     for btn in buttons:
+        style = _resolve_button_style(btn)
         if btn.same_line and keyb:
             keyb[-1].append(
-                InlineKeyboardButton(
-                    text=btn.name, url=btn.url, style=ButtonStyle.PRIMARY
-                )
+                InlineKeyboardButton(text=btn.name, url=btn.url, style=style)
             )
         else:
-            keyb.append(
-                [
-                    InlineKeyboardButton(
-                        text=btn.name, url=btn.url, style=ButtonStyle.PRIMARY
-                    )
-                ]
-            )
+            keyb.append([InlineKeyboardButton(text=btn.name, url=btn.url, style=style)])
 
     return keyb
 
 
 def revert_buttons(buttons):
-    return "".join(
-        "\n[{}](buttonurl://{}{})".format(
-            btn.name, btn.url, ":same" if btn.same_line else ""
-        )
-        for btn in buttons
-    )
+    parts = []
+    for btn in buttons:
+        style = getattr(btn, "style", None)
+        scheme = f"buttonurl#{style}://" if style else "buttonurl://"
+        same = ":same" if btn.same_line else ""
+        parts.append(f"\n[{btn.name}]({scheme}{btn.url}{same})")
+    return "".join(parts)
 
 
 def build_keyboard_parser(chat_id, buttons):

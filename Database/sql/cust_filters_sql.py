@@ -97,6 +97,7 @@ class Buttons(BASE):
     name = Column(UnicodeText, nullable=False)
     url = Column(UnicodeText, nullable=False)
     same_line = Column(Boolean, default=False)
+    style = Column(String(16), nullable=True)
     __table_args__ = (
         ForeignKeyConstraint(
             ["chat_id", "keyword"],
@@ -106,12 +107,13 @@ class Buttons(BASE):
         ),
     )
 
-    def __init__(self, chat_id, keyword, name, url, same_line=False):
+    def __init__(self, chat_id, keyword, name, url, same_line=False, style=None):
         self.chat_id = str(chat_id)
         self.keyword = keyword
         self.name = name
         self.url = url
         self.same_line = same_line
+        self.style = style
 
 
 CUST_FILT_LOCK = threading.RLock()
@@ -131,6 +133,7 @@ def _ensure_columns() -> None:
     the server.
     """
     ensure_columns("cust_filters", CustomFilters, drop_columns=("has_markdown",))
+    ensure_columns("cust_filter_urls", Buttons)
 
 
 run_migration(_ensure_columns)
@@ -180,8 +183,10 @@ def new_add_filter(
         )
 
         SESSION.add(filt)
-        for b_name, url, same_line in buttons:
-            SESSION.add(Buttons(chat_id, keyword, b_name, url, same_line))
+        for btn in buttons:
+            b_name, url, same_line, *style_opt = btn
+            style = style_opt[0] if style_opt else None
+            SESSION.add(Buttons(chat_id, keyword, b_name, url, same_line, style=style))
         SESSION.commit()
 
         if keyword not in CHAT_FILTERS.get(str(chat_id), []):
@@ -243,9 +248,9 @@ def get_filter(chat_id, keyword):
 
 
 @unit_of_work_guard
-def add_note_button_to_db(chat_id, keyword, b_name, url, same_line):
+def add_note_button_to_db(chat_id, keyword, b_name, url, same_line, style=None):
     with BUTTON_LOCK:
-        button = Buttons(chat_id, keyword, b_name, url, same_line)
+        button = Buttons(chat_id, keyword, b_name, url, same_line, style=style)
         SESSION.add(button)
         SESSION.commit()
 

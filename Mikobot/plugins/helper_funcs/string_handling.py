@@ -87,7 +87,10 @@ MATCH_MD = re.compile(
 )
 
 LINK_REGEX = re.compile(r"(?<!\\)\[.+?\]\((.*?)\)")
-BTN_URL_REGEX = re.compile(r"(\[([^\[]+?)\]\(buttonurl:(?:/{0,2})(.+?)(:same)?\))")
+BTN_URL_REGEX = re.compile(
+    r"(\[([^\[]+?)\]\(buttonurl(?:#(primary|success|danger|default))?:(?:/{0,2})(.+?)(:same)?\))",
+    re.IGNORECASE,
+)
 _EMOJI_REGEXP = None
 
 
@@ -126,6 +129,16 @@ def _calc_emoji_offset(to_calc) -> int:
     return sum(len(e.group(0).encode("utf-16-le")) // 2 - 1 for e in emoticons)
 
 
+def calc_utf16_offset(full_text: str, sub_text: str) -> int:
+    """Return the negative UTF-16 code-unit offset of ``sub_text`` in ``full_text``."""
+    if not full_text or not sub_text:
+        return 0
+    idx = full_text.rfind(sub_text)
+    if idx != -1:
+        return -len(add_surrogates(full_text[:idx]))
+    return len(add_surrogates(sub_text)) - len(add_surrogates(full_text))
+
+
 def markdown_parser(
     txt: str,
     entities: dict[MessageEntity, str] = None,
@@ -139,7 +152,7 @@ def markdown_parser(
 
     :param txt: text to parse
     :param entities: dict of message entities in text
-    :param offset: message offset - command and notename length
+    :param offset: UTF-16 message offset - command and notename length
     :return: valid markdown string
     """
     if not entities:
@@ -147,58 +160,58 @@ def markdown_parser(
     if not txt:
         return ""
 
+    # Telegram entity offsets and lengths are UTF-16 code units, so match and
+    # slice against surrogate-expanded text to prevent emoji/non-BMP drift.
+    surrogates = add_surrogates(txt)
+    link_spans = [
+        (match.start(1), match.end(1)) for match in LINK_REGEX.finditer(surrogates)
+    ]
+
     prev = 0
     res = ""
+    sorted_entities = sorted(
+        entities.items(),
+        key=lambda item: (item[0].offset, item[0].length),
+    )
     # Reinsert code, link and spoiler entities, escaping free-standing URLs.
-    for ent, ent_text in entities.items():
-        if ent.offset < -offset:
+    for ent, ent_text in sorted_entities:
+        start = ent.offset + offset
+        end_excl = start + ent.length
+        if start < 0 or end_excl > len(surrogates) or start < prev:
             continue
-
-        start = ent.offset + offset  # start of entity
-        end = ent.offset + offset + ent.length - 1  # end of entity
 
         ent_type = _entity_type_name(ent.type)
 
         # Only these entity types are reinserted.
-        if ent_type in ("code", "url", "text_link", "spoiler"):
-            # Emoji before the entity shift its offsets.
-            count = _calc_emoji_offset(txt[:start])
-            start -= count
-            end -= count
-
-            # URL handling -> do not escape if in [](), escape otherwise.
-            if ent_type == "url":
-                if any(
-                    match.start(1) <= start and end <= match.end(1)
-                    for match in LINK_REGEX.finditer(txt)
-                ):
-                    continue
-                # Otherwise escape the URL so Telegram does not mangle it.
-                else:
-                    # TODO: investigate possible offset bug when lots of emoji are present
-                    res += _selective_escape(txt[prev:start] or "") + escape_markdown(
-                        ent_text, 2
-                    )
-
-            elif ent_type == "code":
-                res += _selective_escape(txt[prev:start]) + "`" + ent_text + "`"
-
-            elif ent_type == "text_link":
-                res += _selective_escape(txt[prev:start]) + "[{}]({})".format(
-                    ent_text,
-                    ent.url,
-                )
-            elif ent_type == "spoiler":
-                res += _selective_escape(txt[prev:start]) + "||" + ent_text + "||"
-
-            end += 1
-
-        else:
+        if ent_type not in ("code", "url", "text_link", "spoiler"):
             continue
 
-        prev = end
+        # URL handling -> do not escape if in [](), escape otherwise.
+        if ent_type == "url":
+            if any(
+                span_start <= start and end_excl <= span_end
+                for span_start, span_end in link_spans
+            ):
+                continue
+            # Otherwise escape the URL so Telegram does not mangle it.
+            prefix = remove_surrogates(surrogates[prev:start])
+            res += _selective_escape(prefix) + escape_markdown(ent_text, 2)
+        elif ent_type == "code":
+            prefix = remove_surrogates(surrogates[prev:start])
+            res += _selective_escape(prefix) + "`" + ent_text + "`"
+        elif ent_type == "text_link":
+            prefix = remove_surrogates(surrogates[prev:start])
+            res += _selective_escape(prefix) + "[{}]({})".format(
+                ent_text,
+                ent.url,
+            )
+        elif ent_type == "spoiler":
+            prefix = remove_surrogates(surrogates[prev:start])
+            res += _selective_escape(prefix) + "||" + ent_text + "||"
 
-    res += _selective_escape(txt[prev:])
+        prev = end_excl
+
+    res += _selective_escape(remove_surrogates(surrogates[prev:]))
     return res
 
 
@@ -215,20 +228,23 @@ def button_markdown_parser(
         # Count backslashes to tell whether the button URL is escaped.
         n_escapes = 0
         to_check = match.start(1) - 1
-        while to_check > 0 and markdown_note[to_check] == "\\":
+        while to_check >= 0 and markdown_note[to_check] == "\\":
             n_escapes += 1
             to_check -= 1
 
         # if even, not escaped -> create button
         if n_escapes % 2 == 0:
-            # Build a tuple of button label, URL, and newline status.
-            buttons.append((match.group(2), match.group(3), bool(match.group(4))))
+            style = match.group(3).lower() if match.group(3) else None
+            # Build a tuple of button label, URL, newline status, and optional style.
+            buttons.append(
+                (match.group(2), match.group(4), bool(match.group(5)), style)
+            )
             note_data += markdown_note[prev : match.start(1)]
             prev = match.end(1)
         # if odd, escaped -> move along
         else:
-            note_data += markdown_note[prev:to_check]
-            prev = match.start(1) - 1
+            note_data += markdown_note[prev : match.start(1) - 1]
+            prev = match.start(1)
     else:
         note_data += markdown_note[prev:]
 

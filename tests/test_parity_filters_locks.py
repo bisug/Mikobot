@@ -331,3 +331,201 @@ def test_build_keyboard_parser_uses_live_bot_username(monkeypatch):
     rows = build_keyboard_parser(-100123, [btn])
 
     assert rows[0][0].url == "http://t.me/LiveBot?start=-100123"
+
+
+def test_button_markdown_parser_styles_and_non_bmp_entities():
+    from pyrogram.enums import ButtonStyle, MessageEntityType
+    from pyrogram.parser.utils import add_surrogates
+    from pyrogram.types import Message, MessageEntity
+
+    from Mikobot.plugins.helper_funcs.misc import build_keyboard, revert_buttons
+    from Mikobot.plugins.helper_funcs.string_handling import (
+        button_markdown_parser,
+        calc_utf16_offset,
+        entities_map,
+    )
+
+    body = (
+        "𝐓𝐄𝐀𝐌 Welcome!\n"
+        "[📖 CLICK HERE TO SEE RULES](buttonurl://http://t.me/MissRose_bot?start=rules_-1002429397912)\n"
+        "[TEAM JJK](buttonurl#primary://http://t.me/TEAM_NETWORK_JJk)\n"
+        "[ORDER](buttonurl#success://https://t.me/addlist/gT-JE1s9HZs5OTI1:same)\n"
+        "[CRUNCHYROLL OFFICIAL](buttonurl#danger://https://t.me/TNJLINKPROVIDER_BOT?start=LTEwMDM2MTUzODYxMjI)"
+    )
+    full_text = f"/setwelcome {body}"
+    urls = [
+        "http://t.me/MissRose_bot?start=rules_-1002429397912",
+        "http://t.me/TEAM_NETWORK_JJk",
+        "https://t.me/addlist/gT-JE1s9HZs5OTI1",
+        "https://t.me/TNJLINKPROVIDER_BOT?start=LTEwMDM2MTUzODYxMjI",
+    ]
+    sur = add_surrogates(full_text)
+    entities = [
+        MessageEntity(
+            type=MessageEntityType.URL,
+            offset=sur.index(u),
+            length=len(u),
+        )
+        for u in urls
+    ]
+    msg = Message(id=1, text=full_text, entities=entities)
+
+    text, buttons = button_markdown_parser(
+        body,
+        entities=entities_map(msg),
+        offset=calc_utf16_offset(full_text, body),
+    )
+
+    assert text.strip() == "𝐓𝐄𝐀𝐌 Welcome!"
+    assert buttons == [
+        ("📖 CLICK HERE TO SEE RULES", urls[0], False, None),
+        ("TEAM JJK", urls[1], False, "primary"),
+        ("ORDER", urls[2], True, "success"),
+        ("CRUNCHYROLL OFFICIAL", urls[3], False, "danger"),
+    ]
+
+    btn_objs = [
+        SimpleNamespace(name=n, url=u, same_line=s, style=st) for n, u, s, st in buttons
+    ]
+    rows = build_keyboard(btn_objs)
+    assert len(rows) == 3
+    assert len(rows[1]) == 2
+    assert rows[0][0].style == ButtonStyle.PRIMARY
+    assert rows[1][0].style == ButtonStyle.PRIMARY
+    assert rows[1][1].style == ButtonStyle.SUCCESS
+    assert rows[2][0].style == ButtonStyle.DANGER
+    assert "buttonurl#primary://" in revert_buttons(btn_objs)
+    assert "buttonurl#success://" in revert_buttons(btn_objs)
+
+
+def test_get_welcome_and_note_type_preserve_styled_buttons_and_replies():
+    from pyrogram.enums import MessageEntityType
+    from pyrogram.parser.utils import add_surrogates
+    from pyrogram.types import Message, MessageEntity
+
+    from Mikobot.plugins.helper_funcs.msg_types import (
+        Types,
+        get_note_type,
+        get_welcome_type,
+    )
+
+    reply_text = (
+        "𝐓𝐄𝐀𝐌 Rules\n"
+        "[📖 CLICK HERE TO SEE RULES](buttonurl://http://t.me/MissRose_bot?start=rules_-1002429397912)\n"
+        "[TEAM JJK](buttonurl#primary://http://t.me/TEAM_NETWORK_JJk)"
+    )
+    sur = add_surrogates(reply_text)
+    url1 = "http://t.me/MissRose_bot?start=rules_-1002429397912"
+    url2 = "http://t.me/TEAM_NETWORK_JJk"
+    ents = [
+        MessageEntity(type=MessageEntityType.URL, offset=sur.index(u), length=len(u))
+        for u in (url1, url2)
+    ]
+
+    welc_msg = Message(
+        id=2,
+        text="/setwelcome",
+        reply_to_message=Message(id=1, text=reply_text, entities=ents),
+    )
+    w_text, w_type, _, w_buttons = get_welcome_type(welc_msg)
+    assert w_type == Types.BUTTON_TEXT
+    assert w_text.strip() == "𝐓𝐄𝐀𝐌 Rules"
+    assert w_buttons == [
+        ("📖 CLICK HERE TO SEE RULES", url1, False, None),
+        ("TEAM JJK", url2, False, "primary"),
+    ]
+
+    note_msg = Message(
+        id=4,
+        text="/save rules",
+        reply_to_message=Message(
+            id=3,
+            caption=reply_text,
+            caption_entities=ents,
+            photo=SimpleNamespace(file_id="photo-1"),
+        ),
+    )
+    note_name, n_text, n_type, n_content, n_buttons = get_note_type(note_msg)
+    assert note_name == "rules"
+    assert n_type == Types.PHOTO
+    assert n_content == "photo-1"
+    assert n_text.strip() == "𝐓𝐄𝐀𝐌 Rules"
+    assert len(n_buttons) == 2
+
+
+@pytest.mark.asyncio
+async def test_filter_cmd_reply_with_styled_buttons(monkeypatch):
+    from pyrogram.enums import ChatType, MessageEntityType
+    from pyrogram.parser.utils import add_surrogates
+    from pyrogram.types import MessageEntity
+
+    import Mikobot.plugins.cust_filters as cf
+
+    reply_body = (
+        "𝐓𝐄𝐀𝐌 Welcome!\n"
+        "[📖 RULES](buttonurl://http://t.me/MissRose_bot?start=rules_-1002429397912)\n"
+        "[ORDER](buttonurl#success://https://t.me/addlist/gT-JE1s9HZs5OTI1:same)"
+    )
+    sur = add_surrogates(reply_body)
+    url1 = "http://t.me/MissRose_bot?start=rules_-1002429397912"
+    url2 = "https://t.me/addlist/gT-JE1s9HZs5OTI1"
+    ents = [
+        MessageEntity(type=MessageEntityType.URL, offset=sur.index(u), length=len(u))
+        for u in (url1, url2)
+    ]
+
+    saved = {}
+
+    async def fake_addnew_filter(
+        message, chat_id, keyword, text, file_type, file_id, buttons, has_spoiler
+    ):
+        saved.update(
+            {
+                "keyword": keyword,
+                "text": text,
+                "buttons": buttons,
+                "file_type": file_type,
+            }
+        )
+        return True
+
+    async def fake_connected(*args, **kwargs):
+        return False
+
+    monkeypatch.setattr(cf, "addnew_filter", fake_addnew_filter)
+    monkeypatch.setattr(cf, "connected", fake_connected)
+    monkeypatch.setattr(cf, "send_message", AsyncMock())
+    monkeypatch.setattr(
+        "Mikobot.plugins.helper_funcs.chat_status.is_user_admin",
+        AsyncMock(return_value=True),
+    )
+
+    replied = SimpleNamespace(
+        text=reply_body,
+        caption=None,
+        entities=ents,
+        caption_entities=None,
+        forum_topic_created=None,
+        sticker=None,
+        document=None,
+        photo=None,
+        audio=None,
+        voice=None,
+        video=None,
+        video_note=None,
+    )
+    msg = MagicMock()
+    msg.text = "/filter hi"
+    msg.caption = None
+    msg.chat = SimpleNamespace(id=-1001, type=ChatType.SUPERGROUP, title="Grp")
+    msg.from_user = SimpleNamespace(id=42, first_name="Alice")
+    msg.reply_to_message = replied
+
+    await cf.filter_cmd(MagicMock(), msg)
+
+    assert saved["keyword"] == "hi"
+    assert saved["text"] == "𝐓𝐄𝐀𝐌 Welcome!"
+    assert saved["buttons"] == [
+        ("📖 RULES", url1, False, None),
+        ("ORDER", url2, True, "success"),
+    ]
