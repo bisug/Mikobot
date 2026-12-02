@@ -273,3 +273,37 @@ def test_select_best_thumb_logic():
     # Should select optimal (closest to 224 without being too small or huge)
     best = antinsfw.select_best_thumb([t1, t2, t3])
     assert best == "optimal"
+
+
+async def test_prepare_scan_file_video_pipes_bmp_in_memory():
+    import io
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        source_path = Path(temp_dir) / "source_video.media"
+        source_path.write_bytes(b"fake_video_bytes")
+
+        client = AsyncMock()
+        client.download_media.return_value = str(source_path)
+
+        msg = _media_message(
+            spec=None,
+            video=MagicMock(file_size=500, file_id="video_123", thumbs=None),
+        )
+
+        fake_proc = AsyncMock()
+        fake_proc.returncode = 0
+        fake_proc.communicate = AsyncMock(return_value=(b"BM_FAKE_BMP", b""))
+
+        with patch(
+            "asyncio.create_subprocess_exec", return_value=fake_proc
+        ) as mock_exec:
+            result = await antinsfw.prepare_scan_file(client, msg, temp_dir)
+
+        assert isinstance(result, io.BytesIO)
+        assert result.getvalue() == b"BM_FAKE_BMP"
+        assert not source_path.exists()
+        args = mock_exec.call_args[0]
+        assert args[0] == "ffmpeg"
+        assert "bmp" in args
+        assert "image2pipe" in args
+        assert "pipe:1" in args

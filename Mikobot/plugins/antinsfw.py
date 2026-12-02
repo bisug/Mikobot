@@ -1,4 +1,5 @@
 import asyncio
+import io
 import tempfile
 import threading
 from collections import OrderedDict
@@ -214,7 +215,6 @@ async def prepare_scan_file(client, message, temp_dir=None):
         except Exception:
             pass
 
-    output = Path(with_temp) / f"frame_{msg_id}.png"
     process = await asyncio.create_subprocess_exec(
         "ffmpeg",
         "-y",
@@ -224,14 +224,18 @@ async def prepare_scan_file(client, message, temp_dir=None):
         str(downloaded),
         "-frames:v",
         "1",
+        "-vf",
+        "scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease:flags=fast_bilinear",
+        "-c:v",
+        "bmp",
         "-f",
-        "image2",
-        str(output),
-        stdout=asyncio.subprocess.DEVNULL,
+        "image2pipe",
+        "pipe:1",
+        stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        await asyncio.wait_for(process.communicate(), timeout=10)
+        stdout, _ = await asyncio.wait_for(process.communicate(), timeout=10)
     except asyncio.TimeoutError:
         process.kill()
         await process.wait()
@@ -243,9 +247,9 @@ async def prepare_scan_file(client, message, temp_dir=None):
         except Exception:
             pass
 
-    if process.returncode != 0 or not output.exists():
+    if process.returncode != 0 or not stdout:
         return None
-    return str(output)
+    return io.BytesIO(stdout)
 
 
 @on_message(
