@@ -14,8 +14,7 @@ from pyrogram.types import (
 )
 
 from Database.sql.approve_sql import is_approved
-from Infamous.karma import START_IMG
-from Mikobot import BOT_NAME, DEV_USERS, DRAGONS, INFOPIC, OWNER_ID
+from Mikobot import ALIVE_IMG, BOT_NAME, DEV_USERS, DRAGONS, INFOPIC, OWNER_ID
 from Mikobot.events import on_message
 from Mikobot.plugins.helper_funcs.chat_status import support_plus
 from Mikobot.plugins.users import get_user_id
@@ -228,7 +227,7 @@ async def stats(client, message: Message):
     reply_markup = InlineKeyboardMarkup(inline_keyboard=keyboard)
 
     await message.reply_photo(
-        photo=str(choice(START_IMG)),
+        photo=str(choice(ALIVE_IMG)),
         caption=result,
         parse_mode=ParseMode.HTML,
         reply_markup=reply_markup,

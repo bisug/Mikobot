@@ -258,7 +258,6 @@ YaeMiko/
 │   └── utils/                   Caching, filters, error capture, parsing
 ├── Database/
 │   └── sql/                     29 SQLAlchemy model modules
-├── Infamous/                    Static start and repo keyboards
 ├── Extra/                       Fonts and default images
 ├── tests/                       unittest regression suite
 ├── docs/                        Documentation and SVG diagrams

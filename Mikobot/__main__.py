@@ -24,18 +24,9 @@ from pyrogram.types import (
 )
 
 import Mikobot
-from Infamous.karma import (
-    FIRST_PART_TEXT,
-    GROUP_START_BTN,
-    HELP_STRINGS,
-    PM_START_TEXT,
-    START_BTN,
-    START_IMG,
-)
 from Mikobot import (
     ACTIVITY_LOG,
-    BOT_NAME,
-    BOT_USERNAME,
+    ALIVE_IMG,
     OWNER_ID,
     SUPPORT_CHAT,
     StartTime,
@@ -255,13 +246,91 @@ async def send_help(chat_id, text, keyboard=None):
     )
 
 
+FIRST_PART_TEXT = "*Hello* `{}`..."
+
+
+def _pm_start_text() -> str:
+    return (
+        f"*I am {escape_markdown(Mikobot.BOT_NAME)}, a Genshin Impact themed robot "
+        "that helps you manage and secure your group*"
+    )
+
+
+def _help_strings() -> str:
+    return f"""
+*{escape_markdown(Mikobot.BOT_NAME)}* [ㅤ](https://telegra.ph/file/b05535884267a19ee5c93.jpg)
+
+Below is the list of available commands.
+
+All commands start with /
+"""
+
+
+def _start_btn() -> list[list[InlineKeyboardButton]]:
+    return [
+        [
+            InlineKeyboardButton(
+                text="Add me",
+                url=f"https://t.me/{Mikobot.BOT_USERNAME}?startgroup=true",
+                style=ButtonStyle.PRIMARY,
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                text="Help",
+                callback_data="extra_command_handler",
+                style=ButtonStyle.PRIMARY,
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                text="Details", callback_data="Miko_", style=ButtonStyle.PRIMARY
+            ),
+            InlineKeyboardButton(
+                text="Source", callback_data="git_source", style=ButtonStyle.PRIMARY
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                text="Creator",
+                url=f"tg://user?id={OWNER_ID}",
+                style=ButtonStyle.PRIMARY,
+            ),
+        ],
+    ]
+
+
+def _group_start_btn() -> list[list[InlineKeyboardButton]]:
+    return [
+        [
+            InlineKeyboardButton(
+                text="Add me",
+                url=f"https://t.me/{Mikobot.BOT_USERNAME}?startgroup=true",
+                style=ButtonStyle.PRIMARY,
+            ),
+        ],
+        [
+            InlineKeyboardButton(
+                text="Support",
+                url=f"https://t.me/{SUPPORT_CHAT}",
+                style=ButtonStyle.PRIMARY,
+            ),
+            InlineKeyboardButton(
+                text="Creator",
+                url=f"tg://user?id={OWNER_ID}",
+                style=ButtonStyle.PRIMARY,
+            ),
+        ],
+    ]
+
+
 async def start(client, message: Message):
     args = message.command[1:] if message.command else []
     uptime = get_readable_time((time.time() - StartTime))
     if message.chat.type == ChatType.PRIVATE:
         if len(args) >= 1:
             if args[0].lower() == "help":
-                await send_help(message.chat.id, HELP_STRINGS)
+                await send_help(message.chat.id, _help_strings())
             elif args[0].lower().startswith("ghelp_"):
                 mod = args[0].lower().removeprefix("ghelp_")
                 if not HELPABLE.get(mod, False):
@@ -289,7 +358,7 @@ async def start(client, message: Message):
         else:
             first_name = message.from_user.first_name
             await message.reply_photo(
-                photo=str(choice(START_IMG)),
+                photo=str(choice(ALIVE_IMG)),
                 caption=FIRST_PART_TEXT.format(escape_markdown(first_name)),
                 parse_mode=ParseMode.MARKDOWN,
             )
@@ -298,15 +367,15 @@ async def start(client, message: Message):
             await asyncio.sleep(1.8)
             await guu.delete()
             await message.reply_text(
-                PM_START_TEXT,
-                reply_markup=InlineKeyboardMarkup(inline_keyboard=START_BTN),
+                _pm_start_text(),
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=_start_btn()),
                 parse_mode=ParseMode.MARKDOWN,
                 link_preview_options=LinkPreviewOptions(is_disabled=False),
             )
     else:
         await message.reply_photo(
-            photo=str(choice(START_IMG)),
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=GROUP_START_BTN),
+            photo=str(choice(ALIVE_IMG)),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=_group_start_btn()),
             caption=f"<b>Bot is online</b>\n\n<b>Uptime:</b> <code>{uptime}</code>",
             parse_mode=ParseMode.HTML,
         )
@@ -435,7 +504,7 @@ async def Miko_about_callback(client, query: CallbackQuery):
             f"<b>AI integration</b>"
             f"\n<b>Group management</b>"
             f"\n<b>Anime commands</b>"
-            f"\n\nButtons below open help and info about {BOT_NAME}."
+            f"\n\nButtons below open help and info about {Mikobot.BOT_NAME}."
         )
         await query.message.edit_text(
             text=message_text,
@@ -470,8 +539,8 @@ async def Miko_about_callback(client, query: CallbackQuery):
         )
     elif query.data == "Miko_support":
         message_text = (
-            f"*{escape_markdown(BOT_NAME)} uses SQL, Telegram and MTProto. It runs on a server and uses several APIs.*"
-            f"\n\n*Report bugs in {BOT_NAME} to the support chat.*"
+            f"*{escape_markdown(Mikobot.BOT_NAME)} uses SQL, Telegram and MTProto. It runs on a server and uses several APIs.*"
+            f"\n\n*Report bugs in {Mikobot.BOT_NAME} to the support chat.*"
         )
         await query.message.edit_text(
             text=message_text,
@@ -499,8 +568,8 @@ async def Miko_about_callback(client, query: CallbackQuery):
         )
     elif query.data == "Miko_back":
         await query.message.edit_text(
-            PM_START_TEXT,
-            reply_markup=InlineKeyboardMarkup(inline_keyboard=START_BTN),
+            _pm_start_text(),
+            reply_markup=InlineKeyboardMarkup(inline_keyboard=_start_btn()),
             parse_mode=ParseMode.MARKDOWN,
             link_preview_options=LinkPreviewOptions(is_disabled=True),
         )
@@ -520,7 +589,7 @@ async def get_help(client, message: Message):
                         [
                             InlineKeyboardButton(
                                 text="Help",
-                                url=f"https://t.me/{BOT_USERNAME}?start=ghelp_{module}",
+                                url=f"https://t.me/{Mikobot.BOT_USERNAME}?start=ghelp_{module}",
                                 style=ButtonStyle.PRIMARY,
                             )
                         ]
@@ -535,7 +604,7 @@ async def get_help(client, message: Message):
                     [
                         InlineKeyboardButton(
                             text="Open in PM",
-                            url=f"https://t.me/{BOT_USERNAME}?start=help",
+                            url=f"https://t.me/{Mikobot.BOT_USERNAME}?start=help",
                             style=ButtonStyle.PRIMARY,
                         )
                     ],
@@ -565,7 +634,7 @@ async def get_help(client, message: Message):
         )
 
     else:
-        await send_help(chat.id, HELP_STRINGS)
+        await send_help(chat.id, _help_strings())
 
 
 async def send_settings(chat_id, user_id, user=False):
@@ -705,7 +774,7 @@ async def get_settings(client, message: Message):
                         [
                             InlineKeyboardButton(
                                 text="Settings",
-                                url=f"t.me/{BOT_USERNAME}?start=stngs_{chat.id}",
+                                url=f"t.me/{Mikobot.BOT_USERNAME}?start=stngs_{chat.id}",
                                 style=ButtonStyle.PRIMARY,
                             )
                         ]
@@ -764,7 +833,7 @@ async def help_button(client, query: CallbackQuery):
         elif prev_match:
             curr_page = int(prev_match.group(1))
             await query.message.edit_text(
-                text=HELP_STRINGS,
+                text=_help_strings(),
                 parse_mode=ParseMode.MARKDOWN,
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=paginate_modules(curr_page - 1, HELPABLE, "help")
@@ -774,7 +843,7 @@ async def help_button(client, query: CallbackQuery):
         elif next_match:
             next_page = int(next_match.group(1))
             await query.message.edit_text(
-                text=HELP_STRINGS,
+                text=_help_strings(),
                 parse_mode=ParseMode.MARKDOWN,
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=paginate_modules(next_page + 1, HELPABLE, "help")
@@ -783,7 +852,7 @@ async def help_button(client, query: CallbackQuery):
 
         elif back_match:
             await query.message.edit_text(
-                text=HELP_STRINGS,
+                text=_help_strings(),
                 parse_mode=ParseMode.MARKDOWN,
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=paginate_modules(0, HELPABLE, "help")
@@ -807,7 +876,7 @@ async def stats_back(client, query: CallbackQuery):
         rss, peak = await asyncio.to_thread(_process_memory)
         peak_line = f"\nBot peak: {peak:.1f} MB" if peak is not None else ""
         text = f"""
-{BOT_NAME} system stats
+{Mikobot.BOT_NAME} system stats
 
 Uptime: {uptime}
 CPU: {cpu}%
@@ -909,14 +978,6 @@ async def main():
     # here, after kurigram has connected and learned who it is.
     me = app.me
     Mikobot._BOT_INFO = (me.id, me.first_name, me.username)
-
-    # The start texts carry the bot's name, so they are read after the
-    # identity is known.
-    from Infamous import karma
-
-    globals().update(
-        {name: value for name, value in vars(karma).items() if not name.startswith("_")}
-    )
 
     register_core_handlers()
 

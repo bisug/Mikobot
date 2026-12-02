@@ -135,4 +135,4 @@ suppress the per-update lines on a very busy bot.
 | `variables.py` | The `ENV` disabled path, class attributes read through `Config` |
 | `Database/sql/__init__.py` | `DATABASE_URL` through `DB_URI` |
 | `app.json` | The Heroku configuration manifest shown during deploy |
-| `Infamous/karma.py` and `Mikobot/__main__.py` | `BOT_NAME`, `BOT_USERNAME`, `OWNER_ID`, `SUPPORT_CHAT` |
+| `Mikobot/__main__.py` and `Mikobot/plugins/alive.py` | `BOT_NAME`, `BOT_USERNAME`, `OWNER_ID`, `SUPPORT_CHAT` |
