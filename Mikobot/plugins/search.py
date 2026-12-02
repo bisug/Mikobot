@@ -3,6 +3,7 @@
 # PROVIDED BY https://t.me/ProjectCodeX
 
 import html
+import io
 import random
 
 from httpx import HTTPError
@@ -51,7 +52,12 @@ async def _send_images(message: Message, query: str) -> None:
             thumbnail_url = result.get("thumbnail")
             if isinstance(thumbnail_url, str) and thumbnail_url:
                 image_url = thumbnail_url
-            images.append(InputMediaPhoto(media=image_url))
+            try:
+                response = await state.get(image_url, timeout=10)
+                response.raise_for_status()
+            except HTTPError:
+                continue
+            images.append(InputMediaPhoto(media=io.BytesIO(response.content)))
             creator = _safe_text(result.get("creator"), 80)
             license_name = _safe_text(result.get("license"), 30)
             source = _safe_text(result.get("source"), 60)
