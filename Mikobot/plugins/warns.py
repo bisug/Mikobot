@@ -14,6 +14,7 @@ from pyrogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
+    RichTextCode,
     User,
 )
 
@@ -23,6 +24,10 @@ from Mikobot import BAN_STICKER
 from Mikobot import app as client
 from Mikobot.events import on_callback, on_message
 from Mikobot.plugins.disable import disableable
+from Mikobot.plugins.helper_funcs.alternate import (
+    send_ephemeral,
+    send_ephemeral_rich,
+)
 from Mikobot.plugins.helper_funcs.chat_status import check_admin, is_user_admin
 from Mikobot.plugins.helper_funcs.extraction import (
     extract_text,
@@ -35,6 +40,7 @@ from Mikobot.plugins.log_channel import loggable
 from Mikobot.utils.consts import ChatID, MessageLimit
 from Mikobot.utils.filters import GROUPS
 from Mikobot.utils.parser import mention_html
+from Mikobot.utils.rich import build_rich_card
 
 CURRENT_WARNING_FILTER_STRING = "<b>Current warning filters in this chat:</b>\n"
 
@@ -308,12 +314,28 @@ async def warn_config(client, message: Message):
     if mode in ("tban", "tmute"):
         mode = f"{mode} ({mode_value}s)"
     expiry = sql.get_warn_time(chat.id)
+    expiry_text = f"{expiry} seconds" if expiry else "off"
 
-    await message.reply_text(
+    rich_card = build_rich_card(
+        "⚠️ Warn Configuration",
+        rows=[
+            ("Warn Limit", RichTextCode(str(limit))),
+            ("Action Mode", RichTextCode(str(mode))),
+            ("Warn Expiry", RichTextCode(expiry_text)),
+        ],
+    )
+    if await send_ephemeral_rich(
+        message, rich_card, client=client, allow_private=False
+    ):
+        return
+
+    await send_ephemeral(
+        message,
         f"Warn configuration for this chat:\n"
         f"Limit: {limit}\n"
         f"Mode: {mode}\n"
-        f"Expiry: {f'{expiry} seconds' if expiry else 'off'}",
+        f"Expiry: {expiry_text}",
+        client=client,
     )
 
 

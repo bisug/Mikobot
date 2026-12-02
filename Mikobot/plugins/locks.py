@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pyrogram import filters
 from pyrogram.enums import ChatMemberStatus, ChatType, ParseMode
 from pyrogram.errors import RPCError
-from pyrogram.types import ChatPermissions, Message
+from pyrogram.types import ChatPermissions, Message, RichTextCode
 
 import Database.sql.locks_sql as sql
 from Database.sql import toggle_sql
@@ -18,7 +18,12 @@ from Mikobot.events import on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.connection import connected
 from Mikobot.plugins.disable import disableable
-from Mikobot.plugins.helper_funcs.alternate import send_message, typing_action
+from Mikobot.plugins.helper_funcs.alternate import (
+    send_ephemeral,
+    send_ephemeral_rich,
+    send_message,
+    typing_action,
+)
 from Mikobot.plugins.helper_funcs.chat_status import (
     check_admin,
     granted,
@@ -31,6 +36,7 @@ from Mikobot.plugins.warns import warn
 from Mikobot.utils.consts import ChatID
 from Mikobot.utils.filters import GROUPS
 from Mikobot.utils.parser import mention_html
+from Mikobot.utils.rich import build_rich_card
 
 
 def _has_arabic_script(text: str) -> bool:
@@ -1124,6 +1130,26 @@ async def build_locktype_list(chat_id):
     return "*All lock types:*\n" + "\n".join(lines)
 
 
+def _lock_lines_to_details(text: str) -> list[tuple[str, list, bool]]:
+    sections: list[tuple[str, list, bool]] = []
+    heading = "Locks"
+    items: list = []
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        if line.startswith("*") and line.endswith("*"):
+            if items:
+                sections.append((heading, items, len(sections) == 0))
+                items = []
+            heading = line.strip("*:")
+        elif line.startswith("•"):
+            items.append(line.lstrip("• ").replace("`", ""))
+    if items:
+        sections.append((heading, items, len(sections) == 0))
+    return sections
+
+
 @on_message(filters.command("locks"), chained=True)
 @typing_action
 @check_admin(is_user=True)
@@ -1147,9 +1173,22 @@ async def list_locks(client, message: Message):
         chat_name = message.chat.title
 
     if args and args[0].lower() == "list":
-        await send_message(
+        raw_list = await build_locktype_list(chat.id)
+        entries = [
+            line.lstrip("• ").replace("`", "").strip()
+            for line in raw_list.splitlines()
+            if line.strip()
+        ]
+        card = build_rich_card(
+            f"🔒 Locktypes in {chat_name}",
+            details=[("All Locktypes", entries, True)],
+        )
+        if await send_ephemeral_rich(message, card, client=client, allow_private=True):
+            return ""
+        await send_ephemeral(
             message,
-            await build_locktype_list(chat.id),
+            raw_list,
+            client=client,
             parse_mode=ParseMode.MARKDOWN,
         )
         return ""
@@ -1158,7 +1197,17 @@ async def list_locks(client, message: Message):
     if conn:
         res = res.replace("Locks in", "*{}*".format(chat_name))
 
-    await send_message(message, res, parse_mode=ParseMode.MARKDOWN)
+    details = _lock_lines_to_details(res)
+    if details:
+        card = build_rich_card(
+            f"🔐 Locks in {chat_name}",
+            rows=[("Chat ID", RichTextCode(str(chat.id)))],
+            details=details,
+        )
+        if await send_ephemeral_rich(message, card, client=client, allow_private=True):
+            return ""
+
+    await send_ephemeral(message, res, client=client, parse_mode=ParseMode.MARKDOWN)
 
 
 @on_message(filters.command("lockwarns"), chained=True)

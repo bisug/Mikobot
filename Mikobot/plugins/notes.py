@@ -23,6 +23,7 @@ from Mikobot import app as client
 from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.disable import disableable
+from Mikobot.plugins.helper_funcs.alternate import send_ephemeral, send_ephemeral_rich
 from Mikobot.plugins.helper_funcs.chat_status import check_admin, connection_status
 from Mikobot.plugins.helper_funcs.misc import build_keyboard, revert_buttons
 from Mikobot.plugins.helper_funcs.msg_types import get_note_type, video_note_sender
@@ -32,6 +33,7 @@ from Mikobot.plugins.helper_funcs.string_handling import (
 )
 from Mikobot.utils.consts import MessageLimit
 from Mikobot.utils.parser import escape_markdown, mention_markdown
+from Mikobot.utils.rich import build_rich_card, code_list_items
 
 from .cust_filters import MessageHandlerChecker
 
@@ -459,6 +461,28 @@ async def clearall_btn(client, query: CallbackQuery):
 async def list_notes(client, message: Message):
     chat_id = message.chat.id
     note_list = sql.get_all_chat_notes(chat_id)
+    if not note_list:
+        await send_ephemeral(message, "No notes in this chat.", client=client)
+        return
+
+    if len(note_list) <= 100:
+        rich_card = build_rich_card(
+            "📒 Saved Notes",
+            details=[
+                (
+                    f"Notes ({len(note_list)}) — get with #notename",
+                    code_list_items(
+                        [note.name.lower() for note in note_list], prefix="#"
+                    ),
+                    True,
+                )
+            ],
+        )
+        if await send_ephemeral_rich(
+            message, rich_card, client=client, allow_private=True
+        ):
+            return
+
     msg = "Get a note with /notenumber or #notename.\n\nID    Note\n"
     for note_id, note in enumerate(note_list, 1):
         if note_id < 10:
@@ -466,18 +490,14 @@ async def list_notes(client, message: Message):
         else:
             note_name = f"`{note_id}.`  `#{(note.name.lower())}`\n"
         if len(msg) + len(note_name) > MessageLimit.MAX_TEXT_LENGTH:
-            await message.reply_text(msg, parse_mode=ParseMode.MARKDOWN)
+            await send_ephemeral(
+                message, msg, client=client, parse_mode=ParseMode.MARKDOWN
+            )
             msg = ""
         msg += note_name
 
-    if not note_list:
-        try:
-            await message.reply_text("No notes in this chat.")
-        except RPCError:
-            await message.reply_text("No notes in this chat.")
-
-    elif len(msg) != 0:
-        await message.reply_text(msg, parse_mode=ParseMode.MARKDOWN)
+    if len(msg) != 0:
+        await send_ephemeral(message, msg, client=client, parse_mode=ParseMode.MARKDOWN)
 
 
 async def __import_data__(chat_id, data, message: Message):

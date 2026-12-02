@@ -16,7 +16,12 @@ from Mikobot.events import on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.connection import connected
 from Mikobot.plugins.disable import disableable
-from Mikobot.plugins.helper_funcs.alternate import send_message, typing_action
+from Mikobot.plugins.helper_funcs.alternate import (
+    send_ephemeral,
+    send_ephemeral_rich,
+    send_message,
+    typing_action,
+)
 from Mikobot.plugins.helper_funcs.chat_status import check_admin, is_user_admin
 from Mikobot.plugins.helper_funcs.extraction import extract_text
 from Mikobot.plugins.helper_funcs.misc import split_message
@@ -25,6 +30,7 @@ from Mikobot.plugins.log_channel import loggable
 from Mikobot.plugins.warns import warn
 from Mikobot.utils.filters import GROUPS
 from Mikobot.utils.parser import mention_html
+from Mikobot.utils.rich import build_rich_card, code_list_items
 
 
 def normalize_text(text: str) -> str:
@@ -346,6 +352,30 @@ async def blacklist(client, message: Message):
     filter_list = "Current blacklisted words in <b>{}</b>:\n".format(chat_name)
 
     all_blacklisted = sql.get_chat_blacklist(chat_id)
+    if not all_blacklisted:
+        await send_ephemeral(
+            message,
+            "No blacklisted words in <b>{}</b>!".format(html.escape(chat_name)),
+            client=client,
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    if len(all_blacklisted) <= 100 and not (args and args[0].lower() == "copy"):
+        rich_card = build_rich_card(
+            f"🚫 Blacklist in {chat_name}",
+            details=[
+                (
+                    f"Blocked Triggers ({len(all_blacklisted)})",
+                    code_list_items(list(all_blacklisted)),
+                    True,
+                )
+            ],
+        )
+        if await send_ephemeral_rich(
+            message, rich_card, client=client, allow_private=True
+        ):
+            return
 
     if len(args) > 0 and args[0].lower() == "copy":
         for trigger in all_blacklisted:
@@ -356,16 +386,7 @@ async def blacklist(client, message: Message):
 
     split_text = split_message(filter_list)
     for text in split_text:
-        if filter_list == "Current blacklisted words in <b>{}</b>:\n".format(
-            html.escape(chat_name),
-        ):
-            await send_message(
-                message,
-                "No blacklisted words in <b>{}</b>!".format(html.escape(chat_name)),
-                parse_mode=ParseMode.HTML,
-            )
-            return
-        await send_message(message, text, parse_mode=ParseMode.HTML)
+        await send_ephemeral(message, text, client=client, parse_mode=ParseMode.HTML)
 
 
 @on_message(filters.command(["addblacklist", "addblocklist"]), chained=True)

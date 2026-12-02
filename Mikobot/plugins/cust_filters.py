@@ -23,7 +23,12 @@ from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.connection import connected
 from Mikobot.plugins.disable import disableable
-from Mikobot.plugins.helper_funcs.alternate import send_message, typing_action
+from Mikobot.plugins.helper_funcs.alternate import (
+    send_ephemeral,
+    send_ephemeral_rich,
+    send_message,
+    typing_action,
+)
 from Mikobot.plugins.helper_funcs.chat_status import check_admin
 from Mikobot.plugins.helper_funcs.extraction import extract_text
 from Mikobot.plugins.helper_funcs.misc import build_keyboard_parser
@@ -45,6 +50,7 @@ from Mikobot.utils.consts import ChatID
 from Mikobot.utils.errors import is_reply_message_invalid
 from Mikobot.utils.filters import GROUPS
 from Mikobot.utils.parser import escape_markdown, mention_html
+from Mikobot.utils.rich import build_rich_card, code_list_items
 
 VALID_WELCOME_FORMATTERS = (
     "first",
@@ -115,28 +121,47 @@ async def list_handlers(client, message: Message):
     all_handlers = sql.get_chat_triggers(chat_id)
 
     if not all_handlers:
-        await send_message(
+        await send_ephemeral(
             message,
             f"No filters saved in {escape_markdown(chat_name)}!",
+            client=client,
             parse_mode=ParseMode.MARKDOWN,
         )
         return
 
+    if len(all_handlers) <= 100:
+        rich_card = build_rich_card(
+            f"🔍 Filters in {chat_name}",
+            details=[
+                (
+                    f"Saved Triggers ({len(all_handlers)})",
+                    code_list_items(list(all_handlers)),
+                    True,
+                )
+            ],
+        )
+        if await send_ephemeral_rich(
+            message, rich_card, client=client, allow_private=True
+        ):
+            return
+
     for keyword in all_handlers:
         entry = f" • `{escape_markdown(keyword)}`\n"
         if len(entry) + len(filter_list) > 4096:
-            await send_message(
+            await send_ephemeral(
                 message,
                 filter_list,
+                client=client,
                 parse_mode=ParseMode.MARKDOWN,
             )
             filter_list = entry
         else:
             filter_list += entry
 
-    await send_message(
+    await send_ephemeral(
         message,
         filter_list,
+        client=client,
         parse_mode=ParseMode.MARKDOWN,
     )
 
