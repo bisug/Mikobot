@@ -1,12 +1,15 @@
 import asyncio
+import html
 import os
 import tempfile
 import threading
+import time
+import uuid
 from collections import OrderedDict
 from pathlib import Path
 
 from pyrogram import filters
-from pyrogram.enums import ChatMemberStatus
+from pyrogram.enums import ChatMemberStatus, ParseMode
 
 import Database.sql.nsfw_sql as nsfw_sql
 import Database.sql.toggle_sql as sql
@@ -17,9 +20,15 @@ from Mikobot.utils.can_restrict import can_restrict
 from Mikobot.utils.errors import capture_err
 
 classifier = None
+_classifier_error = None
 NSFW_THRESHOLD = 0.55
 MAX_FILE_SIZE = 10 * 1024 * 1024
 SCAN_CACHE_MAX = 2000
+# A short clip is judged from its thumbnail; past this length the thumbnail
+# only shows the intro, so the video itself is sampled.
+VIDEO_LONG_DURATION = 30
+SCAN_COMMAND_COOLDOWN = 30
+DELETE_WARNING_INTERVAL = 600
 # The model resizes to 256 and centre-crops 224, so a smaller source is upscaled
 # and loses detail. 256 is the smallest thumb that still feeds it real pixels.
 MIN_THUMB_SIZE = 256
@@ -38,6 +47,8 @@ SPARSE_READ_TIMEOUT = 30
 SCAN_CACHE: OrderedDict[str, object] = OrderedDict()
 _CACHE_LOCK = threading.Lock()
 _CLASSIFIER_LOCK = threading.Lock()
+_SCAN_COOLDOWN: dict[int, float] = {}
+_DELETE_WARNINGS: dict[int, float] = {}
 
 
 def get_cached_result(unique_id: str | None):
@@ -61,9 +72,11 @@ def set_cached_result(unique_id: str | None, result):
 
 
 def get_classifier():
-    global classifier
+    global classifier, _classifier_error
     if classifier is not None:
         return classifier
+    if _classifier_error is not None:
+        raise RuntimeError(_classifier_error)
     # Two concurrent first messages must not load the model twice.
     with _CLASSIFIER_LOCK:
         if classifier is None:
@@ -78,9 +91,13 @@ def get_classifier():
                 )
                 classifier.warmup()
             except ImportError as error:
-                raise RuntimeError(
-                    "NSFW scanning is unavailable (requires opennsfw-onnx and onnxruntime)."
-                ) from error
+                _classifier_error = "NSFW scanning is unavailable (requires opennsfw-onnx and onnxruntime)."
+                raise RuntimeError(_classifier_error) from error
+            except Exception as error:
+                # A broken model file will not load on the next message either,
+                # so remember the failure instead of retrying every scan.
+                _classifier_error = f"NSFW model failed to load: {error}"
+                raise RuntimeError(_classifier_error) from error
     return classifier
 
 
@@ -99,6 +116,42 @@ async def _scan(target):
     targets = target if isinstance(target, (list, tuple)) else [target]
     async with SCAN_SLOTS:
         return await asyncio.to_thread(_classify_sync, targets)
+
+
+def _unlink(path) -> None:
+    try:
+        Path(path).unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
+def _cache_key(unique_id: str | None, media_type: str) -> str | None:
+    # A thumbnail verdict and a frame verdict are different answers.
+    return f"{unique_id}:{media_type}" if unique_id else None
+
+
+def _scan_allowed(user_id) -> bool:
+    if user_id is None:
+        return True
+    now = time.monotonic()
+    last = _SCAN_COOLDOWN.get(user_id)
+    if last is not None and now - last < SCAN_COMMAND_COOLDOWN:
+        return False
+    _SCAN_COOLDOWN[user_id] = now
+    if len(_SCAN_COOLDOWN) > 500:
+        _SCAN_COOLDOWN.clear()
+    return True
+
+
+def _warn_allowed(chat_id) -> bool:
+    now = time.monotonic()
+    last = _DELETE_WARNINGS.get(chat_id)
+    if last is not None and now - last < DELETE_WARNING_INTERVAL:
+        return False
+    _DELETE_WARNINGS[chat_id] = now
+    if len(_DELETE_WARNINGS) > 500:
+        _DELETE_WARNINGS.clear()
+    return True
 
 
 def select_best_thumb(thumbs):
@@ -134,19 +187,49 @@ def get_media_unique_id(message) -> str | None:
     return None
 
 
+def _thumbnail_id(message) -> str | None:
+    for attr in ("document", "sticker", "photo", "animation", "video", "video_note"):
+        obj = getattr(message, attr, None)
+        if obj:
+            thumb_id = select_best_thumb(getattr(obj, "thumbs", None))
+            if thumb_id:
+                return thumb_id
+    return None
+
+
+def get_original_media(message):
+    """The media's own file id, ignoring any thumbnail, for the flagged record."""
+    if message.document:
+        mime = message.document.mime_type or ""
+        if mime.startswith("image/"):
+            return message.document.file_id, "image"
+        if mime.startswith("video/"):
+            return message.document.file_id, "video"
+        return None, None
+    if message.sticker:
+        return message.sticker.file_id, (
+            "video" if getattr(message.sticker, "is_video", False) else "image"
+        )
+    if message.photo:
+        return message.photo.file_id, "image"
+    for attr in ("animation", "video", "video_note"):
+        obj = getattr(message, attr, None)
+        if obj:
+            return obj.file_id, "video"
+    return None, None
+
+
 def get_media_from_message(message):
     if message.document:
         mime = message.document.mime_type or ""
         thumb_id = select_best_thumb(getattr(message.document, "thumbs", None))
         if mime.startswith("image/"):
-            file_id = thumb_id or message.document.file_id
             if not thumb_id and int(message.document.file_size or 0) > MAX_FILE_SIZE:
                 return None, None
-            return file_id, "image"
+            return (thumb_id or message.document.file_id), "image"
         if mime.startswith("video/"):
-            if thumb_id:
-                return thumb_id, "image"
-            # Large videos are scanned from a head+tail range, not downloaded.
+            # A video document carries no duration, so its thumbnail can hide
+            # later content: sample frames and keep the thumb as a fallback.
             return message.document.file_id, "video"
         return None, None
 
@@ -175,23 +258,15 @@ def get_media_from_message(message):
             return None, None
         return file_id, "image"
 
-    if message.animation:
-        thumb_id = select_best_thumb(getattr(message.animation, "thumbs", None))
-        if thumb_id:
+    for attr in ("animation", "video", "video_note"):
+        obj = getattr(message, attr, None)
+        if not obj:
+            continue
+        thumb_id = select_best_thumb(getattr(obj, "thumbs", None))
+        duration = _media_duration(message)
+        if thumb_id and (duration is None or duration <= VIDEO_LONG_DURATION):
             return thumb_id, "image"
-        return message.animation.file_id, "video"
-
-    if message.video:
-        thumb_id = select_best_thumb(getattr(message.video, "thumbs", None))
-        if thumb_id:
-            return thumb_id, "image"
-        return message.video.file_id, "video"
-
-    if message.video_note:
-        thumb_id = select_best_thumb(getattr(message.video_note, "thumbs", None))
-        if thumb_id:
-            return thumb_id, "image"
-        return message.video_note.file_id, "video"
+        return obj.file_id, "video"
 
     return None, None
 
@@ -259,8 +334,8 @@ def _split_jpegs(data: bytes) -> list[bytes]:
         start = end + 2
 
 
-async def prepare_scan_file(client, message, temp_dir=None):
-    file_id, media_type = get_media_from_message(message)
+async def prepare_scan_file(client, message, temp_dir=None, media=None):
+    file_id, media_type = media or get_media_from_message(message)
     if not file_id:
         return None
 
@@ -278,9 +353,12 @@ async def prepare_scan_file(client, message, temp_dir=None):
     with_temp = temp_dir or tempfile.gettempdir()
     msg_id = getattr(message, "id", None) or "scan"
     chat_id = getattr(getattr(message, "chat", None), "id", "na")
-    source = Path(with_temp) / f"source_{chat_id}_{msg_id}.media"
+    # Two scans of one message (auto and /nsfwscan) must not share a file.
+    suffix = uuid.uuid4().hex[:8]
+    source = Path(with_temp) / f"source_{chat_id}_{msg_id}_{suffix}.media"
     file_size = _media_file_size(message)
     sparse = media_type == "video" and bool(file_size) and file_size > MAX_FILE_SIZE
+    downloaded = None
     if sparse:
         downloaded = await _download_sparse(client, message, source, file_size)
     else:
@@ -288,7 +366,19 @@ async def prepare_scan_file(client, message, temp_dir=None):
             downloaded = await client.download_media(file_id, file_name=str(source))
         except Exception as exc:
             LOGGER.debug("Media download failed for scan: %s", exc)
-            return None
+
+    if not downloaded and media_type == "video":
+        # The video could not be read: fall back to its thumbnail if it has one.
+        thumb_id = _thumbnail_id(message)
+        if thumb_id and thumb_id != file_id:
+            try:
+                bio = await client.download_media(thumb_id, in_memory=True)
+                if bio:
+                    if hasattr(bio, "seek"):
+                        bio.seek(0)
+                    return bio
+            except Exception as exc:
+                LOGGER.debug("Thumbnail fallback failed: %s", exc)
     if not downloaded:
         return None
 
@@ -309,48 +399,49 @@ async def prepare_scan_file(client, message, temp_dir=None):
         head_seconds = duration * (SPARSE_HEAD_CHUNKS * 1024 * 1024) / file_size
         window = min(window, max(head_seconds, 1.0))
     fps = VIDEO_SAMPLE_FRAMES / max(window, 1.0)
-    process = await asyncio.create_subprocess_exec(
-        "ffmpeg",
-        "-y",
-        "-v",
-        "error",
-        "-i",
-        str(downloaded),
-        "-t",
-        f"{window:.3f}",
-        "-an",
-        "-sn",
-        "-threads",
-        "2",
-        "-vf",
-        (
-            f"fps={fps:.6f},"
-            "scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease:flags=fast_bilinear"
-        ),
-        "-frames:v",
-        str(VIDEO_SAMPLE_FRAMES),
-        "-c:v",
-        "mjpeg",
-        "-q:v",
-        "2",
-        "-f",
-        "image2pipe",
-        "pipe:1",
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
     try:
-        stdout, _ = await asyncio.wait_for(process.communicate(), timeout=15)
-    except asyncio.TimeoutError:
-        process.kill()
-        await process.wait()
-        return None
-    finally:
         try:
-            if Path(downloaded).exists():
-                Path(downloaded).unlink()
-        except Exception:
-            pass
+            process = await asyncio.create_subprocess_exec(
+                "ffmpeg",
+                "-y",
+                "-v",
+                "error",
+                "-i",
+                str(downloaded),
+                "-t",
+                f"{window:.3f}",
+                "-an",
+                "-sn",
+                "-threads",
+                "2",
+                "-vf",
+                (
+                    f"fps={fps:.6f},"
+                    "scale='min(512,iw)':'min(512,ih)':force_original_aspect_ratio=decrease:flags=fast_bilinear"
+                ),
+                "-frames:v",
+                str(VIDEO_SAMPLE_FRAMES),
+                "-c:v",
+                "mjpeg",
+                "-q:v",
+                "2",
+                "-f",
+                "image2pipe",
+                "pipe:1",
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except OSError as exc:
+            LOGGER.debug("ffmpeg is unavailable for scanning: %s", exc)
+            return None
+        try:
+            stdout, _ = await asyncio.wait_for(process.communicate(), timeout=15)
+        except asyncio.TimeoutError:
+            process.kill()
+            await process.wait()
+            return None
+    finally:
+        _unlink(downloaded)
 
     # A truncated sparse file makes ffmpeg exit non-zero after it has already
     # written the frames it could decode, so judge by the output, not the code.
@@ -359,6 +450,27 @@ async def prepare_scan_file(client, message, temp_dir=None):
     frames = _split_jpegs(stdout)
     # A static video yields identical frames; classify each distinct one only.
     return list(dict.fromkeys(frames)) or None
+
+
+async def scan_media(client, message, media=None):
+    """Download, sample and classify one message's media, or return None."""
+    file_id, media_type = media or get_media_from_message(message)
+    if not file_id:
+        return None
+    cache_key = _cache_key(get_media_unique_id(message), media_type)
+    result = get_cached_result(cache_key)
+    if result is not None:
+        return result
+    target = await prepare_scan_file(client, message, media=(file_id, media_type))
+    if not target:
+        return None
+    try:
+        result = await _scan(target)
+        set_cached_result(cache_key, result)
+        return result
+    finally:
+        if isinstance(target, (str, Path)):
+            _unlink(target)
 
 
 @on_message(
@@ -383,46 +495,13 @@ async def detect_nsfw(client, message):
     if not file_id:
         return
 
-    unique_id = get_media_unique_id(message)
-    result = get_cached_result(unique_id)
-
-    if result is None:
-        target = await prepare_scan_file(client, message)
-        if not target:
-            return
-        try:
-            result = await _scan(target)
-            set_cached_result(unique_id, result)
-        except Exception as error:
-            LOGGER.debug("NSFW scan skipped for message %s: %s", message.id, error)
-            return
-        finally:
-            if isinstance(target, (str, Path)):
-                try:
-                    Path(target).unlink(missing_ok=True)
-                except Exception:
-                    pass
-
-    if result.nsfw < NSFW_THRESHOLD:
-        return
-
     try:
-        await asyncio.to_thread(
-            nsfw_sql.log_flagged_media,
-            chat_id=message.chat.id,
-            message_id=message.id,
-            user_id=getattr(message.from_user, "id", None),
-            file_id=file_id,
-            file_unique_id=unique_id,
-            media_type=media_type,
-            nsfw_score=float(result.nsfw),
-        )
-    except Exception:
-        LOGGER.exception(
-            "Failed to store flagged media id for message %s in chat %s",
-            message.id,
-            message.chat.id,
-        )
+        result = await scan_media(client, message, media=(file_id, media_type))
+    except Exception as error:
+        LOGGER.debug("NSFW scan skipped for message %s: %s", message.id, error)
+        return
+    if result is None or result.nsfw < NSFW_THRESHOLD:
+        return
 
     deleted = True
     try:
@@ -436,40 +515,69 @@ async def detect_nsfw(client, message):
             exc,
         )
 
-    user_info = (
-        f"{message.from_user.mention} [`{message.from_user.id}`]"
-        if message.from_user
-        else (
-            f"<b>{getattr(message.sender_chat, 'title', 'Channel')}</b> [`{getattr(message.sender_chat, 'id', '')}`]"
-            if message.sender_chat
-            else "Anonymous"
+    # Store the media's own id, not the thumbnail that was scanned, so a
+    # moderator can still fetch the file that was flagged.
+    stored_id, stored_type = get_original_media(message)
+    try:
+        await asyncio.to_thread(
+            nsfw_sql.log_flagged_media,
+            chat_id=message.chat.id,
+            message_id=message.id,
+            user_id=getattr(message.from_user, "id", None),
+            file_id=stored_id or file_id,
+            file_unique_id=get_media_unique_id(message),
+            media_type=stored_type or media_type,
+            nsfw_score=float(result.nsfw),
         )
-    )
+    except Exception:
+        LOGGER.exception(
+            "Failed to store flagged media id for message %s in chat %s",
+            message.id,
+            message.chat.id,
+        )
+
+    if not deleted and not _warn_allowed(message.chat.id):
+        LOGGER.info(
+            "NSFW alert suppressed for chat %s after repeated delete failures",
+            message.chat.id,
+        )
+        return
+
+    if message.from_user:
+        user_info = f"{message.from_user.mention} <code>{message.from_user.id}</code>"
+    elif message.sender_chat:
+        title = html.escape(str(getattr(message.sender_chat, "title", "Channel")))
+        user_info = (
+            f"<b>{title}</b> <code>{getattr(message.sender_chat, 'id', '')}</code>"
+        )
+    else:
+        user_info = "Anonymous"
 
     thread_id = getattr(message, "message_thread_id", None)
     if not deleted:
         await client.send_message(
             chat_id=message.chat.id,
             text=(
-                f"🔞 **NSFW Content Detected!**\n\n"
-                f"**✪ User:** {user_info}\n"
-                f"**✪ Safe:** `{result.sfw:.2%}`\n"
-                f"**✪ NSFW score:** `{result.nsfw:.2%}`\n\n"
-                f"⚠️ *Could not delete message: Please grant me 'Delete Messages' admin permission!*"
+                "<b>🔞 NSFW Content Detected!</b>\n\n"
+                f"<b>✪ User:</b> {user_info}\n"
+                f"<b>✪ Safe:</b> <code>{result.sfw:.2%}</code>\n"
+                f"<b>✪ NSFW score:</b> <code>{result.nsfw:.2%}</code>\n\n"
+                "<i>⚠️ Could not delete message: Please grant me 'Delete Messages' admin permission!</i>"
             ),
+            parse_mode=ParseMode.HTML,
             message_thread_id=thread_id,
         )
         return
 
     await client.send_message(
         chat_id=message.chat.id,
-        text=f"""
-**🔞 NSFW Image Detected & Deleted Successfully!**
-
-**✪ User:** {user_info}
-**✪ Safe:** `{result.sfw:.2%}`
-**✪ NSFW score:** `{result.nsfw:.2%}`
-""",
+        text=(
+            "<b>🔞 NSFW Media Detected &amp; Deleted Successfully!</b>\n\n"
+            f"<b>✪ User:</b> {user_info}\n"
+            f"<b>✪ Safe:</b> <code>{result.sfw:.2%}</code>\n"
+            f"<b>✪ NSFW score:</b> <code>{result.nsfw:.2%}</code>"
+        ),
+        parse_mode=ParseMode.HTML,
         message_thread_id=thread_id,
     )
 
@@ -503,31 +611,22 @@ async def nsfw_scan_command(client, message):
             "Animated stickers (.tgs) are vector animations and cannot be scanned for NSFW content."
         )
         return
-    m = await message.reply_text("Scanning...")
-    if not get_media_from_message(reply)[0]:
-        return await m.edit(
+    media = get_media_from_message(reply)
+    if not media[0]:
+        return await message.reply_text(
             "The media could not be processed for scanning (unsupported format or exceeds size limit)."
         )
+    if not _scan_allowed(getattr(message.from_user, "id", None)):
+        return await message.reply_text("Please wait before scanning again.")
 
-    unique_id = get_media_unique_id(reply)
-    result = get_cached_result(unique_id)
-
+    m = await message.reply_text("Scanning...")
+    try:
+        result = await scan_media(client, reply, media=media)
+    except Exception as error:
+        LOGGER.exception("Manual NSFW scan failed: %s", error)
+        return await m.edit("NSFW scan failed. Please try again later.")
     if result is None:
-        target = await prepare_scan_file(client, reply)
-        if not target:
-            return await m.edit("The media could not be converted for scanning.")
-        try:
-            result = await _scan(target)
-            set_cached_result(unique_id, result)
-        except Exception as error:
-            LOGGER.exception("Manual NSFW scan failed: %s", error)
-            return await m.edit(f"NSFW scan failed: {error}")
-        finally:
-            if isinstance(target, (str, Path)):
-                try:
-                    Path(target).unlink(missing_ok=True)
-                except Exception:
-                    pass
+        return await m.edit("The media could not be converted for scanning.")
 
     await m.edit(
         f"**➢ Safe:** `{result.sfw:.2%}`\n"
