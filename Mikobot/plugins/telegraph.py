@@ -16,7 +16,7 @@ from pyrogram.types import (
 )
 
 from Mikobot import app, chat_data
-from Mikobot.events import callbackquery
+from Mikobot.events import callbackquery, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.state import state
 from Mikobot.utils.errors import capture_err
@@ -84,7 +84,7 @@ async def _upload(path: Path, host: str) -> str:
     raise RuntimeError(f"{host} answered with no URL: {detail}")
 
 
-@app.on_message(filters.command(["tgm", "tmg", "telegraph"], prefixes="/"))
+@on_message(filters.command(["tgm", "tmg", "telegraph"], prefixes="/"))
 @capture_err
 async def telegraph_upload(client: Client, message: Message):
     replied = message.reply_to_message

@@ -4,6 +4,7 @@ from pyrogram.errors import ChatAdminRequired, UserAdminInvalid
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from Mikobot import SUPPORT_STAFF, app
+from Mikobot.events import on_callback, on_message
 from Mikobot.utils.can_restrict import has_restrict_rights
 
 
@@ -61,7 +62,7 @@ async def _remove_deleted(message, status):
     )
 
 
-@app.on_message(filters.regex(r"^[!/]zombies(?:\s+(clean))?(?:@\S+)?$"), group=1)
+@on_message(filters.regex(r"^[!/]zombies(?:\s+(clean))?(?:@\S+)?$"))
 async def zombies(_, message):
     if message.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
         return await message.reply_text(
@@ -112,7 +113,7 @@ async def zombies(_, message):
     await _remove_deleted(message, status)
 
 
-@app.on_callback_query(filters.regex(r"^zombies_(remove|close)$"))
+@on_callback(filters.regex(r"^zombies_(remove|close)$"))
 async def zombies_callback(_, callback):
     if callback.data == "zombies_close":
         await callback.answer("Closed.")

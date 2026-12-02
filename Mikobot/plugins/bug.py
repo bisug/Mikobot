@@ -1,12 +1,12 @@
 from pyrogram import filters
 from pyrogram.enums import ParseMode
 
-from Mikobot import app
+from Mikobot.events import on_message
 
 BUG_REPORT_CHAT_IDS = [-1001989832800, -1001823656633]
 
 
-@app.on_message(filters.command("bug", prefixes="/"))
+@on_message(filters.command("bug", prefixes="/"))
 async def bug_command_handler(client, message):
     if message.reply_to_message:
         replied_message = message.reply_to_message

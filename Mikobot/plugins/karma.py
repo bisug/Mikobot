@@ -15,15 +15,13 @@ from Database.sql.karma_sql import (
     update_karma,
 )
 from Database.sql.toggle_sql import is_karma_on, karma_off, karma_on
-from Mikobot import OWNER_ID, app
+from Mikobot import OWNER_ID
+from Mikobot.events import on_message
 from Mikobot.utils.can_restrict import can_restrict
 from Mikobot.utils.errors import capture_err
 
-karma_positive_group = 3
-karma_negative_group = 4
 
-
-@app.on_message(
+@on_message(
     filters.text
     & filters.group
     & filters.incoming
@@ -33,7 +31,7 @@ karma_negative_group = 4
     )
     & ~filters.via_bot
     & ~filters.bot,
-    group=karma_positive_group,
+    chained=True,
 )
 @capture_err
 async def upvote(_, message):
@@ -61,7 +59,7 @@ async def upvote(_, message):
     )
 
 
-@app.on_message(
+@on_message(
     filters.text
     & filters.group
     & filters.incoming
@@ -69,7 +67,7 @@ async def upvote(_, message):
     & filters.regex(r"^(-|--|-1|not cool|disagree|worst|bad|👎|-- .+)$")
     & ~filters.via_bot
     & ~filters.bot,
-    group=karma_negative_group,
+    chained=True,
 )
 @capture_err
 async def downvote(_, message):
@@ -100,7 +98,7 @@ async def downvote(_, message):
     )
 
 
-@app.on_message(filters.command("karmastat") & filters.group)
+@on_message(filters.command("karmastat") & filters.group)
 @capture_err
 async def karma(_, message):
     if not message.reply_to_message:
@@ -149,7 +147,7 @@ async def karma(_, message):
         await message.reply_text(f"**Total points:** {karma}")
 
 
-@app.on_message(filters.command("karma"))
+@on_message(filters.command("karma"))
 @can_restrict
 async def karma_toggle_xd(_, message):
     usage = "**Usage:**\n/karma [ON|OFF]"

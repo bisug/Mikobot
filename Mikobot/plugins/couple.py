@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from pyrogram import filters
 
 from Database.sql.karma_sql import get_couple, save_couple
-from Mikobot import app
+from Mikobot.events import on_message
 
 ADDITIONAL_IMAGES = [
     "https://telegra.ph/file/7ef6006ed6e452a6fd871.jpg",
@@ -39,7 +39,7 @@ New couple of the day, chosen at 12AM: {}
 """
 
 
-@app.on_message(filters.command(["couple", "couples", "shipping"]) & ~filters.private)
+@on_message(filters.command(["couple", "couples", "shipping"]) & ~filters.private)
 async def nibba_nibbi(_, message):
     COUPLES_PIC = random.choice(ADDITIONAL_IMAGES)
     if not message.from_user or message.from_user.is_bot:

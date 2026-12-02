@@ -48,10 +48,9 @@ from Mikobot import (
     EVENT_LOGS,
     OWNER_ID,
     SUPPORT_STAFF,
-    app,
 )
 from Mikobot import app as client
-from Mikobot.events import on_callback, on_message
+from Mikobot.events import on_callback, on_chat_member_updated, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.connection import connected
 from Mikobot.plugins.helper_funcs.alternate import typing_action
@@ -153,7 +152,7 @@ async def welcomepic(pic, user, chat, user_id, output_path=None):
     )
 
 
-@app.on_chat_member_updated(ft.group)
+@on_chat_member_updated(ft.group)
 async def member_has_joined(client, member: ChatMemberUpdated):
     if (
         not member.new_chat_member

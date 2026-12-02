@@ -28,6 +28,7 @@ from pyrogram.types import InlineKeyboardButton as IKB
 from pyrogram.types import InlineKeyboardMarkup as IKM
 
 from Mikobot import MESSAGE_DUMP, app
+from Mikobot.events import on_message
 from Mikobot.logger import LOGGER
 from Mikobot.state import state
 from Mikobot.utils.cmdprefix import PREFIX_HANDLER
@@ -52,7 +53,7 @@ SUPPORTED_TYPES = ["jpeg", "png", "webp"]
 MAX_MEDIA_SIZE = 20 * 1024 * 1024
 
 
-@app.on_message(filters.command(["getsticker"], PREFIX_HANDLER), group=111)
+@on_message(filters.command(["getsticker"], PREFIX_HANDLER))
 async def getsticker_(self: Client, ctx: Message):
     if not ctx.reply_to_message:
         return await ctx.reply("This is not a sticker!")
@@ -74,7 +75,7 @@ async def getsticker_(self: Client, ctx: Message):
         )
 
 
-@app.on_message(filters.command("getvidsticker"), group=222)
+@on_message(filters.command("getvidsticker"))
 async def _vidstick(_, message):
     chat_id = message.chat.id
     replied = message.reply_to_message
@@ -92,7 +93,7 @@ async def _vidstick(_, message):
         await message.reply_text("Please reply to a video sticker to upload its MP4.")
 
 
-@app.on_message(filters.command("getvideo"), group=333)
+@on_message(filters.command("getvideo"))
 async def _getvideo(_, message):
     chat_id = message.chat.id
     replied = message.reply_to_message
@@ -106,7 +107,7 @@ async def _getvideo(_, message):
         await message.reply_text("Reply to a GIF to get its video.")
 
 
-@app.on_message(filters.command("stickerid", PREFIX_HANDLER) & filters.reply, group=444)
+@on_message(filters.command("stickerid", PREFIX_HANDLER) & filters.reply)
 async def getstickerid(_, ctx: Message):
     if ctx.reply_to_message.sticker:
         await ctx.reply(
@@ -116,7 +117,7 @@ async def getstickerid(_, ctx: Message):
         )
 
 
-@app.on_message(filters.command("unkang", PREFIX_HANDLER) & filters.reply, group=555)
+@on_message(filters.command("unkang", PREFIX_HANDLER) & filters.reply)
 async def unkangs(self: Client, ctx: Message):
     if not ctx.from_user:
         return await ctx.reply(
@@ -137,7 +138,7 @@ async def unkangs(self: Client, ctx: Message):
         )
 
 
-@app.on_message(filters.command(["kang"], PREFIX_HANDLER), group=666)
+@on_message(filters.command(["kang"], PREFIX_HANDLER))
 async def kang_sticker(self: Client, ctx: Message):
     if not ctx.from_user:
         return await ctx.reply("You are an anonymous admin, kang stickers in my PM.")
@@ -429,7 +430,7 @@ async def convert_video(filename: str) -> str:
     return webm_video
 
 
-@app.on_message(filters.command("mmf"), group=777)
+@on_message(filters.command("mmf"))
 async def handler(client, message):
     if not message.reply_to_message:
         await message.reply_text("Reply to an image or a sticker to add text.")
@@ -604,7 +605,7 @@ async def draw_text(image_path, text, output_path=None):
     return await asyncio.to_thread(_sync_draw_text, image_path, text, output_path)
 
 
-@app.on_message(filters.command(["stickerinfo", "stinfo"]), group=888)
+@on_message(filters.command(["stickerinfo", "stinfo"]))
 async def give_st_info(c: app, m: Message):
     if not m.reply_to_message or not m.reply_to_message.sticker:
         await m.reply_text("Reply to a sticker.")

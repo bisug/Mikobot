@@ -8,10 +8,10 @@ from pyrogram.types import (
     InputSticker,
 )
 
-from Mikobot import app
+from Mikobot.events import on_message
 
 
-@app.on_message(filters.command("pkang"))
+@on_message(filters.command("pkang"))
 async def _packkang(app, message):
     """
     Thanks to @MaybeSuraj on Telegram, who helped build this module.

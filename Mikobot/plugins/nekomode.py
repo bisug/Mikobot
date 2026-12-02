@@ -7,7 +7,7 @@ import asyncio
 from pyrogram import filters
 
 from Database.sql.toggle_sql import is_nekomode_on, nekomode_off, nekomode_on
-from Mikobot import app
+from Mikobot.events import on_message
 from Mikobot.state import state
 
 # api.waifu.pics stopped resolving and took all 31 commands with it. nekos.life
@@ -28,7 +28,7 @@ allowed_commands = [
 ]
 
 
-@app.on_message(filters.regex(r"^/wallpaper(?:@\S+)?$"), group=1)
+@on_message(filters.regex(r"^/wallpaper(?:@\S+)?$"))
 async def wallpaper(_, event):
     chat_id = event.chat.id
     nekomode_status = is_nekomode_on(chat_id)
@@ -53,23 +53,21 @@ async def wallpaper(_, event):
             )
 
 
-@app.on_message(filters.regex(r"^/nekomode on(?:@\S+)?$"), group=1)
+@on_message(filters.regex(r"^/nekomode on(?:@\S+)?$"))
 async def enable_nekomode(_, event):
     chat_id = event.chat.id
     nekomode_on(chat_id)
     await event.reply("Nekomode has been enabled.")
 
 
-@app.on_message(filters.regex(r"^/nekomode off(?:@\S+)?$"), group=1)
+@on_message(filters.regex(r"^/nekomode off(?:@\S+)?$"))
 async def disable_nekomode(_, event):
     chat_id = event.chat.id
     nekomode_off(chat_id)
     await event.reply("Nekomode has been disabled.")
 
 
-@app.on_message(
-    filters.regex(r"^/(?:{})(?:@\S+)?$".format("|".join(allowed_commands))), group=1
-)
+@on_message(filters.regex(r"^/(?:{})(?:@\S+)?$".format("|".join(allowed_commands))))
 async def nekomode_commands(_, event):
     chat_id = event.chat.id
     nekomode_status = is_nekomode_on(chat_id)

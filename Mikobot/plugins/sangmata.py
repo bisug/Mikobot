@@ -11,13 +11,14 @@ from Database.sql.sangmata_sql import (
     sangmata_on,
 )
 from Mikobot import app
+from Mikobot.events import on_message
 from Mikobot.utils.can_restrict import can_restrict
 from Mikobot.utils.cmdprefix import PREFIX_HANDLER
 
 
-@app.on_message(
+@on_message(
     filters.group & ~filters.bot & ~filters.via_bot,
-    group=5,
+    chained=True,
 )
 async def cek_mataa(_, ctx: Message):
     if ctx.sender_chat or not is_sangmata_on(ctx.chat.id):
@@ -81,7 +82,7 @@ async def cek_mataa(_, ctx: Message):
         )
 
 
-@app.on_message(
+@on_message(
     filters.group
     & filters.command("imposter", PREFIX_HANDLER)
     & ~filters.bot

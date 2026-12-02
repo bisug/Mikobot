@@ -9,6 +9,7 @@ from pyrogram import filters
 from pyrogram.enums import ParseMode
 
 from Mikobot import DEMONS, DEV_USERS, DRAGONS, OWNER_ID, TIGERS, WOLVES, app
+from Mikobot.events import on_message
 from Mikobot.logger import LOGGER
 
 
@@ -113,7 +114,7 @@ async def userinfopic(
             return None
 
 
-@app.on_message(filters.command("uinfo"))
+@on_message(filters.command("uinfo"))
 async def userinfo_command(client, message):
     user = message.from_user
     if not user:

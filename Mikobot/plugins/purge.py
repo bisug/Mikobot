@@ -1,7 +1,7 @@
 from asyncio import sleep
 from itertools import batched
 
-from pyrogram import filters
+from pyrogram import Client, filters
 from pyrogram.enums import ChatType
 from pyrogram.errors import (
     MessageDeleteForbidden,
@@ -11,7 +11,8 @@ from pyrogram.errors import (
 )
 from pyrogram.types import Message
 
-from Mikobot import SUPPORT_CHAT, app
+from Mikobot import SUPPORT_CHAT
+from Mikobot.events import on_message
 from Mikobot.utils.can_restrict import can_restrict
 
 # Supergroup ID -> message ID that started a pending /purgefrom ... /purgeto.
@@ -64,9 +65,9 @@ async def _purge(c, m: Message, message_ids, silent=False):
         await z.delete()
 
 
-@app.on_message(filters.command("purge"))
+@on_message(filters.command("purge"))
 @can_restrict
-async def purge(c: app, m: Message):
+async def purge(c: Client, m: Message):
     if m.chat.type != ChatType.SUPERGROUP:
         await m.reply_text(text="Cannot purge messages in a basic group.")
         return
@@ -90,9 +91,9 @@ async def purge(c: app, m: Message):
     await m.reply_text("Reply to a message to start a purge.")
 
 
-@app.on_message(filters.command("spurge"))
+@on_message(filters.command("spurge"))
 @can_restrict
-async def spurge(c: app, m: Message):
+async def spurge(c: Client, m: Message):
     if m.chat.type != ChatType.SUPERGROUP:
         await m.reply_text(text="Cannot purge messages in a basic group.")
         return
@@ -103,9 +104,9 @@ async def spurge(c: app, m: Message):
     await m.reply_text("Reply to a message to start a silent purge.")
 
 
-@app.on_message(filters.command("purgefrom"))
+@on_message(filters.command("purgefrom"))
 @can_restrict
-async def purge_from(c: app, m: Message):
+async def purge_from(c: Client, m: Message):
     if m.chat.type != ChatType.SUPERGROUP:
         await m.reply_text(text="Cannot purge messages in a basic group.")
         return
@@ -115,9 +116,9 @@ async def purge_from(c: app, m: Message):
     await m.reply_text("Start of the purge marked. Use /purgeto to finish it.")
 
 
-@app.on_message(filters.command("purgeto"))
+@on_message(filters.command("purgeto"))
 @can_restrict
-async def purge_to(c: app, m: Message):
+async def purge_to(c: Client, m: Message):
     if m.chat.type != ChatType.SUPERGROUP:
         await m.reply_text(text="Cannot purge messages in a basic group.")
         return
@@ -138,12 +139,9 @@ async def purge_to(c: app, m: Message):
     await _purge(c, m, ids)
 
 
-@app.on_message(
-    filters.command("del"),
-    group=9,
-)
+@on_message(filters.command("del"))
 @can_restrict
-async def del_msg(c: app, m: Message):
+async def del_msg(c: Client, m: Message):
     if m.chat.type != ChatType.SUPERGROUP:
         return
 

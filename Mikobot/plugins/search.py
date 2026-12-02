@@ -9,7 +9,7 @@ from httpx import HTTPError
 from pyrogram import Client, filters
 from pyrogram.types import InputMediaPhoto, Message
 
-from Mikobot import app
+from Mikobot.events import on_message
 from Mikobot.state import state
 
 OPENVERSE_IMAGES_URL = "https://api.openverse.org/v1/images/"
@@ -69,7 +69,7 @@ async def _send_images(message: Message, query: str) -> None:
         await status.edit_text("Image search failed. Please try again later.")
 
 
-@app.on_message(filters.command(["googleimg", "bingimg"]))
+@on_message(filters.command(["googleimg", "bingimg"]))
 async def image_search(client: Client, message: Message):
     query = _query(message)
     if not query:
@@ -78,7 +78,7 @@ async def image_search(client: Client, message: Message):
     await _send_images(message, query)
 
 
-@app.on_message(filters.command("news"))
+@on_message(filters.command("news"))
 async def news(_, message: Message):
     query = _query(message)
     if not query:
@@ -108,7 +108,7 @@ async def news(_, message: Message):
         await message.reply_text("News search failed. Please try again later.")
 
 
-@app.on_message(filters.command(["bingsearch", "duckduckgo"]))
+@on_message(filters.command(["bingsearch", "duckduckgo"]))
 async def web_search(client: Client, message: Message):
     query = _query(message)
     if not query:
