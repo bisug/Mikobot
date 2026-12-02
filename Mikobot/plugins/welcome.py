@@ -312,7 +312,13 @@ async def _should_clean(chat_id, message: Message) -> bool:
     return _service_type_of(message) in wanted
 
 
-async def send(source_message: Message, text: str, keyboard, backup_message):
+async def send(
+    source_message: Message,
+    text: str,
+    keyboard,
+    backup_message,
+    clean_source: bool = True,
+):
     chat = source_message.chat
 
     async def _send_backup(text: str):
@@ -323,7 +329,7 @@ async def send(source_message: Message, text: str, keyboard, backup_message):
         except RPCError:
             return await source_message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
 
-    cleanserv = await _should_clean(chat.id, source_message)
+    cleanserv = clean_source and await _should_clean(chat.id, source_message)
     if cleanserv:
         try:
             await client.delete_messages(chat.id, source_message.id)
@@ -851,7 +857,7 @@ async def welcome(client, message: Message):
     args = message.command[1:] if len(message.command) > 1 else []
     chat = message.chat
     if not args or args[0].lower() == "noformat":
-        noformat = True
+        noformat = bool(args and args[0].lower() == "noformat")
         pref, welcome_m, cust_content, welcome_type = await asyncio.to_thread(
             sql.get_welc_pref, chat.id
         )
@@ -865,17 +871,26 @@ async def welcome(client, message: Message):
             buttons = await asyncio.to_thread(sql.get_welc_buttons, chat.id)
             if noformat:
                 welcome_m += revert_buttons(buttons)
-                await message.reply_text(welcome_m)
+                await message.reply_text(welcome_m, parse_mode=ParseMode.DISABLED)
             else:
                 keyb = build_keyboard(buttons)
                 keyboard = InlineKeyboardMarkup(inline_keyboard=keyb) if keyb else None
-                await send(message, welcome_m, keyboard, sql.DEFAULT_WELCOME)
+                await send(
+                    message,
+                    welcome_m,
+                    keyboard,
+                    sql.DEFAULT_WELCOME,
+                    clean_source=False,
+                )
         else:
             buttons = await asyncio.to_thread(sql.get_welc_buttons, chat.id)
             if noformat:
                 welcome_m += revert_buttons(buttons)
                 await ENUM_FUNC_MAP[welcome_type](
-                    chat.id, cust_content, caption=welcome_m
+                    chat.id,
+                    cust_content,
+                    caption=welcome_m,
+                    parse_mode=ParseMode.DISABLED,
                 )
             else:
                 keyb = build_keyboard(buttons)
@@ -914,8 +929,8 @@ async def goodbye(client, message: Message):
     args = message.command[1:] if len(message.command) > 1 else []
     chat = message.chat
 
-    if not args or args[0] == "noformat":
-        noformat = True
+    if not args or args[0].lower() == "noformat":
+        noformat = bool(args and args[0].lower() == "noformat")
         pref, goodbye_m, goodbye_type = await asyncio.to_thread(
             sql.get_gdbye_pref, chat.id
         )
@@ -925,20 +940,28 @@ async def goodbye(client, message: Message):
             parse_mode=ParseMode.MARKDOWN,
         )
 
-        if goodbye_type == sql.Types.BUTTON_TEXT:
+        if goodbye_type in (sql.Types.BUTTON_TEXT, sql.Types.TEXT):
             buttons = await asyncio.to_thread(sql.get_gdbye_buttons, chat.id)
             if noformat:
                 goodbye_m += revert_buttons(buttons)
-                await message.reply_text(goodbye_m)
+                await message.reply_text(goodbye_m, parse_mode=ParseMode.DISABLED)
 
             else:
                 keyb = build_keyboard(buttons)
                 keyboard = InlineKeyboardMarkup(inline_keyboard=keyb) if keyb else None
-                await send(message, goodbye_m, keyboard, sql.DEFAULT_GOODBYE)
+                await send(
+                    message,
+                    goodbye_m,
+                    keyboard,
+                    sql.DEFAULT_GOODBYE,
+                    clean_source=False,
+                )
 
         else:
             if noformat:
-                await ENUM_FUNC_MAP[goodbye_type](chat.id, goodbye_m)
+                await ENUM_FUNC_MAP[goodbye_type](
+                    chat.id, goodbye_m, parse_mode=ParseMode.DISABLED
+                )
 
             else:
                 await ENUM_FUNC_MAP[goodbye_type](

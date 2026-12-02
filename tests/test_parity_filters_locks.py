@@ -529,3 +529,79 @@ async def test_filter_cmd_reply_with_styled_buttons(monkeypatch):
         ("📖 RULES", url1, False, None),
         ("ORDER", url2, True, "success"),
     ]
+
+
+@pytest.mark.asyncio
+async def test_welcome_preview_renders_buttons_and_noformat_stays_raw(monkeypatch):
+    from pyrogram.enums import ButtonStyle, ParseMode
+
+    import Mikobot.plugins.welcome as welcome_mod
+
+    buttons = [
+        SimpleNamespace(
+            name="📖 CLICK HERE TO SEE RULES",
+            url="http://t.me/MissRose_bot?start=rules_-1002429397912",
+            same_line=False,
+            style=None,
+        ),
+        SimpleNamespace(
+            name="TEAM JJK",
+            url="http://t.me/TEAM_NETWORK_JJk",
+            same_line=False,
+            style="primary",
+        ),
+        SimpleNamespace(
+            name="FOLDER",
+            url="https://t.me/addlist/gT-JE1s9HZs5OTI1",
+            same_line=True,
+            style="success",
+        ),
+    ]
+    monkeypatch.setattr(
+        welcome_mod.sql,
+        "get_welc_pref",
+        lambda chat_id: (
+            True,
+            "*Welcome* {mention}",
+            None,
+            welcome_mod.sql.Types.BUTTON_TEXT,
+        ),
+    )
+    monkeypatch.setattr(welcome_mod.sql, "get_welc_buttons", lambda chat_id: buttons)
+    monkeypatch.setattr(
+        "Mikobot.plugins.helper_funcs.chat_status.is_user_admin",
+        AsyncMock(return_value=True),
+    )
+
+    send_mock = AsyncMock()
+    monkeypatch.setattr(welcome_mod, "send", send_mock)
+
+    msg = MagicMock()
+    msg.command = ["welcome"]
+    msg.chat = SimpleNamespace(id=-1001)
+    msg.from_user = SimpleNamespace(id=42)
+    msg.reply_text = AsyncMock()
+
+    await welcome_mod.welcome(MagicMock(), msg)
+
+    send_mock.assert_awaited_once()
+    args, kwargs = send_mock.await_args
+    assert kwargs["clean_source"] is False
+    kb = args[2]
+    assert kb is not None
+    assert len(kb.inline_keyboard) == 2
+    assert len(kb.inline_keyboard[1]) == 2
+    assert kb.inline_keyboard[1][1].style == ButtonStyle.SUCCESS
+
+    # /welcome noformat keeps raw markdown + reverted buttons without parsing.
+    send_mock.reset_mock()
+    msg.command = ["welcome", "noformat"]
+    msg.reply_text = AsyncMock()
+
+    await welcome_mod.welcome(MagicMock(), msg)
+
+    send_mock.assert_not_awaited()
+    raw_call = msg.reply_text.await_args_list[-1]
+    assert raw_call.kwargs["parse_mode"] == ParseMode.DISABLED
+    assert "buttonurl#primary://" in raw_call.args[0]
+    assert "buttonurl#success://" in raw_call.args[0]
