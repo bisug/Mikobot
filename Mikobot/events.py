@@ -23,6 +23,7 @@ from pyrogram.handlers import (
     CallbackQueryHandler,
     ChatJoinRequestHandler,
     ChatMemberUpdatedHandler,
+    EditedMessageHandler,
     InlineQueryHandler,
     MessageHandler,
 )
@@ -56,6 +57,7 @@ class Registry:
 
     def __init__(self):
         self.messages: list[Registration] = []
+        self.edited_messages: list[Registration] = []
         self.callbacks: list[Registration] = []
         self.inline_queries: list[Registration] = []
         self.join_requests: list[Registration] = []
@@ -152,6 +154,11 @@ on_message = _event_decorator(
     the lock, flood and plugin handlers need.
     """,
 )
+on_edited_message = _event_decorator(
+    "on_edited_message",
+    "edited_messages",
+    "Register an edited message handler.",
+)
 on_callback = _event_decorator(
     "on_callback", "callbacks", "Register a callback query handler."
 )
@@ -222,6 +229,10 @@ async def _dispatch_messages(client, message):
     await registry.run(registry.messages, client, message)
 
 
+async def _dispatch_edited_messages(client, message):
+    await registry.run(registry.edited_messages, client, message)
+
+
 async def _dispatch_callbacks(client, query):
     await registry.run(registry.callbacks, client, query)
 
@@ -245,6 +256,7 @@ def install() -> None:
     in the registry, where the chain order is kept.
     """
     app.add_handler(MessageHandler(_dispatch_messages))
+    app.add_handler(EditedMessageHandler(_dispatch_edited_messages))
     app.add_handler(CallbackQueryHandler(_dispatch_callbacks))
     app.add_handler(InlineQueryHandler(_dispatch_inline_queries))
     app.add_handler(ChatJoinRequestHandler(_dispatch_join_requests))
