@@ -203,3 +203,118 @@ async def test_fetch_roster_parsing():
         assert len(records) == 2
         assert records[0]["id"] == "albedo"
         assert records[0]["key"] == "albedo"
+
+
+def test_pack_cb_handles_long_payloads():
+    short = genshin._pack_cb("gi:tab:talents:", "albedo")
+    assert short == "gi:tab:talents:albedo"
+    assert genshin._unpack_cb("albedo") == "albedo"
+
+    long_slug = "philosophies-of-transience-very-long-material-identifier-slug"
+    packed = genshin._pack_cb("gi:view:materials:", long_slug)
+    assert len(packed.encode()) <= 64
+    token = packed.rsplit(":", 1)[1]
+    assert genshin._unpack_cb(token) == long_slug
+
+
+async def test_genshin_character_tab_edits_in_place_over_1024_chars(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    genshin._DETAIL_CACHE.clear()
+    payload = {
+        "key": "albedo",
+        "id": "albedo",
+        "name": "Albedo",
+        "skillTalents": [
+            {
+                "name": f"Talent {i}",
+                "unlock": "Skill",
+                "description": "X" * 350,
+            }
+            for i in range(4)
+        ],
+        "img": {"portrait": f"{IMG}/albedo/portrait.png"},
+    }
+    genshin._DETAIL_CACHE[("characters", "albedo")] = payload
+
+    query = MagicMock()
+    query.data = "gi:tab:talents:albedo"
+    query.answer = AsyncMock()
+    query.message = SimpleNamespace(
+        photo=None,
+        edit_text=AsyncMock(),
+        chat=SimpleNamespace(id=1, is_forum=False),
+        message_thread_id=None,
+    )
+
+    await genshin.genshin_character_tab(MagicMock(), query)
+
+    query.message.edit_text.assert_awaited_once()
+    edited_text = query.message.edit_text.await_args.kwargs["text"]
+    assert len(edited_text) > 1024
+    lpo = query.message.edit_text.await_args.kwargs["link_preview_options"]
+    assert lpo.url == f"{IMG}/albedo/portrait.png"
+    assert lpo.show_above_text is True
+    query.answer.assert_awaited_once_with()
+
+
+async def test_genshin_page_reuses_search_cache():
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    genshin._SEARCH_ALL_CACHE.clear()
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.raise_for_status = MagicMock()
+    mock_resp.json.return_value = {
+        "results": {
+            "characters": [
+                {"key": f"char-{i}", "name": f"Char {i}", "rarity": 5} for i in range(8)
+            ]
+        }
+    }
+
+    with patch.object(
+        genshin.state, "get", new=AsyncMock(return_value=mock_resp)
+    ) as get_mock:
+        matches = await genshin._search_all("char")
+        assert len(matches) == 8
+        assert get_mock.await_count == 1
+
+        query = MagicMock()
+        query.data = "gi:page:all:2:char"
+        query.answer = AsyncMock()
+        query.message = SimpleNamespace(edit_text=AsyncMock())
+
+        await genshin.genshin_page(MagicMock(), query)
+        assert get_mock.await_count == 1
+        query.message.edit_text.assert_awaited_once()
+        query.answer.assert_awaited_once_with()
+
+
+async def test_genshin_view_item_reports_network_error():
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import httpx
+
+    genshin._DETAIL_CACHE.clear()
+    query = MagicMock()
+    query.data = "gi:view:characters:albedo"
+    query.answer = AsyncMock()
+    query.message = SimpleNamespace(
+        edit_text=AsyncMock(),
+        delete=AsyncMock(),
+        chat=SimpleNamespace(id=1, is_forum=False),
+        message_thread_id=None,
+    )
+
+    with patch.object(
+        genshin.state, "get", new=AsyncMock(side_effect=httpx.ReadTimeout("slow"))
+    ):
+        await genshin.genshin_view_item(MagicMock(), query)
+
+    query.answer.assert_awaited_once()
+    assert query.answer.await_args.kwargs["show_alert"] is True
+    query.message.delete.assert_not_awaited()

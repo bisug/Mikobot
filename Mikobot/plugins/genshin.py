@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import html
 import time
 from dataclasses import dataclass
@@ -6,7 +7,7 @@ from dataclasses import dataclass
 import httpx
 from cachetools import TTLCache
 from pyrogram import filters
-from pyrogram.enums import ParseMode
+from pyrogram.enums import ButtonStyle, ParseMode
 from pyrogram.errors import RPCError
 from pyrogram.types import (
     CallbackQuery,
@@ -27,10 +28,10 @@ REQUEST_TIMEOUT = 15
 PAGE_SIZE = 6
 ROSTER_TTL = 900
 
-_ROSTER_CACHE: dict[str, tuple[float, list]] = {}
-_DETAIL_CACHE: TTLCache[tuple[str, str], tuple[float, dict]] = TTLCache(
-    maxsize=1000, ttl=ROSTER_TTL
-)
+_ROSTER_CACHE: TTLCache[str, list] = TTLCache(maxsize=32, ttl=ROSTER_TTL)
+_SEARCH_ALL_CACHE: TTLCache[str, list] = TTLCache(maxsize=256, ttl=ROSTER_TTL)
+_DETAIL_CACHE: TTLCache[tuple[str, str], dict] = TTLCache(maxsize=1000, ttl=ROSTER_TTL)
+_CB_CACHE: TTLCache[str, str] = TTLCache(maxsize=2000, ttl=3600)
 _CHARACTER_NAME_CACHE: dict[str, object] = {}
 
 LOOKUP_ERRORS = (httpx.HTTPError, ValueError, KeyError)
@@ -142,9 +143,9 @@ def _format_birthday(value: str | None) -> str | None:
     return val
 
 
-async def _fetch(path: str):
+async def _fetch(path: str, params: dict | None = None):
     """One GET against the API, returning decoded JSON."""
-    response = await state.get(f"{API}/{path}", timeout=REQUEST_TIMEOUT)
+    response = await state.get(f"{API}/{path}", params=params, timeout=REQUEST_TIMEOUT)
     if response.status_code == 404:
         raise _NotFound(path)
     response.raise_for_status()
@@ -221,21 +222,24 @@ async def _fetch_roster(kind: str) -> list:
 async def _search(kind: str) -> list:
     """Every searchable record for a collection, cached for ROSTER_TTL."""
     cached = _ROSTER_CACHE.get(kind)
-    if cached and cached[0] > time.monotonic():
-        return cached[1]
+    if cached is not None:
+        return cached
 
     records = await _fetch_roster(kind)
-    _ROSTER_CACHE[kind] = (time.monotonic() + ROSTER_TTL, records)
+    _ROSTER_CACHE[kind] = records
     return records
 
 
 async def _search_all(query: str) -> list:
     """Search across all supported collections."""
     query_clean = query.casefold().strip()
+    cached = _SEARCH_ALL_CACHE.get(query_clean)
+    if cached is not None:
+        return cached
 
     if len(query_clean) >= 2:
         try:
-            res = await _fetch(f"search?q={query_clean}")
+            res = await _fetch("search", params={"q": query_clean})
             if isinstance(res, dict) and "results" in res:
                 all_matches = []
                 for kind, items in res["results"].items():
@@ -251,6 +255,7 @@ async def _search_all(query: str) -> list:
                                 rec["_kind"] = kind
                                 all_matches.append(rec)
                 if all_matches:
+                    _SEARCH_ALL_CACHE[query_clean] = all_matches
                     return all_matches
         except LOOKUP_ERRORS:
             pass
@@ -286,6 +291,7 @@ async def _search_all(query: str) -> list:
         return 4
 
     all_matches.sort(key=score)
+    _SEARCH_ALL_CACHE[query_clean] = all_matches
     return all_matches
 
 
@@ -293,8 +299,8 @@ async def _fetch_detail(kind: str, record_id: str) -> dict:
     """Fetch and cache detailed record."""
     key = (kind, record_id)
     cached = _DETAIL_CACHE.get(key)
-    if cached and cached[0] > time.monotonic():
-        return cached[1]
+    if cached is not None:
+        return cached
 
     try:
         detail = await _fetch(f"{kind}/{record_id}")
@@ -317,7 +323,7 @@ async def _fetch_detail(kind: str, record_id: str) -> dict:
                 ]
             except LOOKUP_ERRORS:
                 LOGGER.debug("Could not resolve character names", exc_info=True)
-        _DETAIL_CACHE[key] = (time.monotonic() + ROSTER_TTL, detail)
+        _DETAIL_CACHE[key] = detail
         return detail
     return {}
 
@@ -428,27 +434,60 @@ async def _character_names() -> dict:
     return names
 
 
+def _pack_cb(prefix: str, value: str) -> str:
+    """Build <=64-byte callback data without truncating the payload."""
+    raw = f"{prefix}{value}"
+    if len(raw.encode()) <= 64:
+        return raw
+    token = hashlib.blake2s(value.encode(), digest_size=4).hexdigest()
+    _CB_CACHE[token] = value
+    return f"{prefix}#{token}"
+
+
+def _unpack_cb(value: str) -> str:
+    if value.startswith("#"):
+        return _CB_CACHE.get(value[1:], "")
+    return value
+
+
 def _character_keyboard(char_id: str, active_tab: str) -> InlineKeyboardMarkup:
     """Tab buttons for character cards."""
 
     def tab_btn(tab_key: str, label: str):
-        display = f"• {label} •" if tab_key == active_tab else label
+        is_active = tab_key == active_tab
+        display = f"• {label} •" if is_active else label
         return InlineKeyboardButton(
-            text=display, callback_data=f"gi:tab:{char_id}:{tab_key}"[:64]
+            text=display,
+            callback_data=_pack_cb(f"gi:tab:{tab_key}:", char_id),
+            style=ButtonStyle.PRIMARY if is_active else ButtonStyle.DEFAULT,
         )
 
     return InlineKeyboardMarkup(
         [
             [tab_btn("bio", "📜 Profile"), tab_btn("talents", "⚔️ Talents")],
             [tab_btn("consts", "⭐ Consts"), tab_btn("ascend", "💎 Ascend")],
-            [InlineKeyboardButton(text="✕ Close", callback_data="gi:close:characters")],
+            [
+                InlineKeyboardButton(
+                    text="✕ Close",
+                    callback_data="gi:close:characters",
+                    style=ButtonStyle.DANGER,
+                )
+            ],
         ]
     )
 
 
 def _card_close(kind: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
-        [[InlineKeyboardButton(text="✕ Close", callback_data=f"gi:close:{kind}")]]
+        [
+            [
+                InlineKeyboardButton(
+                    text="✕ Close",
+                    callback_data=f"gi:close:{kind}",
+                    style=ButtonStyle.DANGER,
+                )
+            ]
+        ]
     )
 
 
@@ -840,7 +879,9 @@ def _list_keyboard(
         item_buttons.append(
             [
                 InlineKeyboardButton(
-                    text=label, callback_data=f"gi:view:{item_kind}:{item_id}"[:64]
+                    text=label,
+                    callback_data=_pack_cb(f"gi:view:{item_kind}:", item_id),
+                    style=ButtonStyle.PRIMARY,
                 )
             ]
         )
@@ -851,25 +892,53 @@ def _list_keyboard(
         next_page = page + 1 if page < total_pages else 1
 
         def pg_cb(target_pg: int) -> str:
-            head = f"gi:page:{kind}:{target_pg}:"
-            room = max(0, 64 - len(head.encode()))
-            return head + query.encode()[:room].decode(errors="ignore")
+            return _pack_cb(f"gi:page:{kind}:{target_pg}:", query)
 
-        nav_row.append(InlineKeyboardButton(text="◁", callback_data=pg_cb(prev_page)))
         nav_row.append(
             InlineKeyboardButton(
-                text=f"{page}/{total_pages}", callback_data=f"gi:nop:{kind}"
+                text="◁",
+                callback_data=pg_cb(prev_page),
+                style=ButtonStyle.DEFAULT,
             )
         )
-        nav_row.append(InlineKeyboardButton(text="▷", callback_data=pg_cb(next_page)))
+        nav_row.append(
+            InlineKeyboardButton(
+                text=f"{page}/{total_pages}",
+                callback_data=f"gi:nop:{kind}",
+                style=ButtonStyle.DEFAULT,
+            )
+        )
+        nav_row.append(
+            InlineKeyboardButton(
+                text="▷",
+                callback_data=pg_cb(next_page),
+                style=ButtonStyle.DEFAULT,
+            )
+        )
 
-    close_btn = [InlineKeyboardButton(text="✕ Close", callback_data=f"gi:close:{kind}")]
+    close_btn = [
+        InlineKeyboardButton(
+            text="✕ Close",
+            callback_data=f"gi:close:{kind}",
+            style=ButtonStyle.DANGER,
+        )
+    ]
 
     keyboard = item_buttons
     if nav_row:
         keyboard.append(nav_row)
     keyboard.append(close_btn)
     return InlineKeyboardMarkup(keyboard)
+
+
+def _preview_options(image_url: str | None) -> LinkPreviewOptions:
+    if image_url:
+        return LinkPreviewOptions(
+            is_disabled=False,
+            url=image_url,
+            show_above_text=True,
+        )
+    return LinkPreviewOptions(is_disabled=True)
 
 
 async def _send_card(
@@ -879,20 +948,7 @@ async def _send_card(
     reply_markup: InlineKeyboardMarkup | None = None,
     thread_id: int | None = None,
 ):
-    """Deliver a card: as a photo with caption if an image URL exists, else HTML text."""
-    if image_url:
-        try:
-            return await app.send_photo(
-                chat_id=chat_id,
-                photo=image_url,
-                caption=text,
-                reply_markup=reply_markup,
-                message_thread_id=thread_id,
-                parse_mode=ParseMode.HTML,
-            )
-        except RPCError as err:
-            LOGGER.debug("Photo send failed (%s), falling back to text", err)
-
+    """Deliver a card as HTML text with optional web-page image preview."""
     try:
         return await app.send_message(
             chat_id=chat_id,
@@ -900,7 +956,7 @@ async def _send_card(
             reply_markup=reply_markup,
             message_thread_id=thread_id,
             parse_mode=ParseMode.HTML,
-            link_preview_options=LinkPreviewOptions(is_disabled=True),
+            link_preview_options=_preview_options(image_url),
         )
     except RPCError:
         LOGGER.debug("Could not deliver genshin message", exc_info=True)
@@ -964,17 +1020,21 @@ async def _run_lookup(message: Message, query: str, kind: str | None):
         shown, page, total = _paginate(matches, 1)
         text = _format_list_text(title, query, len(matches), page, total)
         markup = _list_keyboard(list_kind, query, 1, total, shown)
-        await message.reply_text(
-            text=text,
-            reply_markup=markup,
-            parse_mode=ParseMode.HTML,
-            message_thread_id=thread_id,
-            link_preview_options=LinkPreviewOptions(is_disabled=True),
-        )
         try:
-            await status.delete()
+            await status.edit_text(
+                text=text,
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML,
+                link_preview_options=LinkPreviewOptions(is_disabled=True),
+            )
         except RPCError:
-            pass
+            await message.reply_text(
+                text=text,
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML,
+                message_thread_id=thread_id,
+                link_preview_options=LinkPreviewOptions(is_disabled=True),
+            )
     else:
         record = matches[0]
         detail_kind = record.get("_kind", "characters") if kind is None else kind
@@ -986,12 +1046,20 @@ async def _run_lookup(message: Message, query: str, kind: str | None):
         except LOOKUP_ERRORS:
             pass
         text, markup, img_url = RENDERERS[detail_kind](record)
-        sent = await _send_card(message.chat.id, text, img_url, markup, thread_id)
-        if sent is not None:
-            try:
-                await status.delete()
-            except RPCError:
-                pass
+        try:
+            await status.edit_text(
+                text=text,
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML,
+                link_preview_options=_preview_options(img_url),
+            )
+        except RPCError:
+            sent = await _send_card(message.chat.id, text, img_url, markup, thread_id)
+            if sent is not None:
+                try:
+                    await status.delete()
+                except RPCError:
+                    pass
 
 
 async def _universal_lookup(message: Message, query: str):
@@ -1085,78 +1153,120 @@ async def genshin_element(client, message: Message):
     await _lookup(message, "elements")
 
 
-@on_callback(filters.regex(r"^gi:view:"), chained=True)
+@on_callback(filters.regex(r"^gi:view:"))
 async def genshin_view_item(client, query: CallbackQuery):
-    """Open item details card directly when tapped from list."""
+    """Open item details card in-place when tapped from list."""
     parts = (query.data or "").split(":", 3)
     if len(parts) != 4 or parts[2] not in ENTITY_TYPES:
         await query.answer("This button is out of date.", show_alert=True)
         return
 
-    _, _, kind, item_id = parts
-    await query.answer()
-
-    record = await _fetch_detail(kind, item_id)
-    if not record:
-        entries = await _search(kind)
-        record = next(
-            (e for e in entries if str(e.get("key") or e.get("id")) == item_id),
-            None,
+    _, _, kind, raw_id = parts
+    item_id = _unpack_cb(raw_id)
+    if not item_id:
+        await query.answer(
+            "This button has expired. Please search again.", show_alert=True
         )
+        return
+
+    try:
+        record = await _fetch_detail(kind, item_id)
+        if not record:
+            entries = await _search(kind)
+            record = next(
+                (e for e in entries if str(e.get("key") or e.get("id")) == item_id),
+                None,
+            )
+    except LOOKUP_ERRORS as err:
+        LOGGER.warning("Genshin %s/%s callback lookup failed: %s", kind, item_id, err)
+        await query.answer(
+            "The lookup service is not responding right now.", show_alert=True
+        )
+        return
 
     if not record:
         await query.answer("Item details not found.", show_alert=True)
         return
 
     text, markup, img_url = RENDERERS[kind](record)
-    thread_id = query.message.message_thread_id if query.message.chat.is_forum else None
-
+    msg = query.message
+    thread_id = msg.message_thread_id if msg.chat.is_forum else None
     try:
-        await query.message.delete()
+        await msg.edit_text(
+            text=text,
+            reply_markup=markup,
+            parse_mode=ParseMode.HTML,
+            link_preview_options=_preview_options(img_url),
+        )
     except RPCError:
-        pass
+        sent = await _send_card(msg.chat.id, text, img_url, markup, thread_id)
+        if sent is not None:
+            try:
+                await msg.delete()
+            except RPCError:
+                pass
+    await query.answer()
 
-    await _send_card(query.message.chat.id, text, img_url, markup, thread_id)
 
-
-@on_callback(filters.regex(r"^gi:tab:"), chained=True)
+@on_callback(filters.regex(r"^gi:tab:"))
 async def genshin_character_tab(client, query: CallbackQuery):
-    """Switch character card tab in-place instantly."""
+    """Switch character card tab in-place."""
     parts = (query.data or "").split(":", 3)
     if len(parts) != 4:
         await query.answer("This button is out of date.", show_alert=True)
         return
 
-    _, _, char_id, tab = parts
-    # Acknowledge immediately to dismiss any loading spinner
-    await query.answer()
+    # Support both gi:tab:<tab>:<char_id> and legacy gi:tab:<char_id>:<tab>.
+    if parts[2] in {"bio", "talents", "consts", "ascend"}:
+        tab, char_id = parts[2], _unpack_cb(parts[3])
+    else:
+        char_id, tab = _unpack_cb(parts[2]), parts[3]
 
-    record = await _fetch_detail("characters", char_id)
+    if not char_id or tab not in {"bio", "talents", "consts", "ascend"}:
+        await query.answer(
+            "This button has expired. Please search again.", show_alert=True
+        )
+        return
+
+    try:
+        record = await _fetch_detail("characters", char_id)
+    except LOOKUP_ERRORS as err:
+        LOGGER.warning("Genshin character %s tab lookup failed: %s", char_id, err)
+        await query.answer(
+            "The lookup service is not responding right now.", show_alert=True
+        )
+        return
+
     if not record:
         await query.answer("Character details not found.", show_alert=True)
         return
 
-    text, markup, _ = _render_character(record, tab)
+    text, markup, img_url = _render_character(record, tab)
     msg = query.message
     try:
         if msg.photo:
-            await msg.edit_caption(
-                caption=text,
-                reply_markup=markup,
-                parse_mode=ParseMode.HTML,
-            )
+            # Older photo cards cap captions at 1024 chars; replace with a text card
+            # so long tabs (talents, constellations) never fail with CAPTION_TOO_LONG.
+            thread_id = msg.message_thread_id if msg.chat.is_forum else None
+            sent = await _send_card(msg.chat.id, text, img_url, markup, thread_id)
+            if sent is not None:
+                try:
+                    await msg.delete()
+                except RPCError:
+                    pass
         else:
             await msg.edit_text(
                 text=text,
                 reply_markup=markup,
                 parse_mode=ParseMode.HTML,
-                link_preview_options=LinkPreviewOptions(is_disabled=True),
+                link_preview_options=_preview_options(img_url),
             )
     except RPCError as err:
         LOGGER.debug("Character tab in-place edit failed: %s", err)
+    await query.answer()
 
 
-@on_callback(filters.regex(r"^gi:page:"), chained=True)
+@on_callback(filters.regex(r"^gi:page:"))
 async def genshin_page(client, query: CallbackQuery):
     """Advance search list in-place without deleting message."""
     parts = (query.data or "").split(":", 4)
@@ -1164,23 +1274,36 @@ async def genshin_page(client, query: CallbackQuery):
         await query.answer("This button is out of date.", show_alert=True)
         return
 
-    _, _, kind, raw_page, term = parts
+    _, _, kind, raw_page, raw_term = parts
+    term = _unpack_cb(raw_term)
+    if not term:
+        await query.answer(
+            "This button has expired. Please search again.", show_alert=True
+        )
+        return
+
     try:
         page = int(raw_page)
     except ValueError:
         await query.answer("This button is out of date.", show_alert=True)
         return
 
-    await query.answer()
-
-    if kind == "all":
-        matches = await _search_all(term)
-        title = "Genshin Search"
-    else:
-        matches = _match(await _search(kind), term)
-        title = f"{ENTITY_TYPES[kind].emoji} {ENTITY_TYPES[kind].label}s"
+    try:
+        if kind == "all":
+            matches = await _search_all(term)
+            title = "Genshin Search"
+        else:
+            matches = _match(await _search(kind), term)
+            title = f"{ENTITY_TYPES[kind].emoji} {ENTITY_TYPES[kind].label}s"
+    except LOOKUP_ERRORS as err:
+        LOGGER.warning("Genshin page lookup failed: %s", err)
+        await query.answer(
+            "The lookup service is not responding right now.", show_alert=True
+        )
+        return
 
     if not matches:
+        await query.answer("No matching results found.", show_alert=True)
         return
 
     shown, page, total = _paginate(matches, page)
@@ -1196,14 +1319,15 @@ async def genshin_page(client, query: CallbackQuery):
         )
     except RPCError:
         pass
+    await query.answer()
 
 
-@on_callback(filters.regex(r"^gi:nop:"), chained=True)
+@on_callback(filters.regex(r"^gi:nop:"))
 async def genshin_noop(client, query: CallbackQuery):
     await query.answer()
 
 
-@on_callback(filters.regex(r"^gi:close:"), chained=True)
+@on_callback(filters.regex(r"^gi:close:"))
 async def genshin_close(client, query: CallbackQuery):
     try:
         await query.message.delete()
@@ -1217,7 +1341,6 @@ async def genshin_close(client, query: CallbackQuery):
 
 @on_callback(
     filters.regex(r"^(?:gview|gchar_tab|gpage|gnop|gclose|genshin)(?:\||:)"),
-    chained=True,
 )
 async def genshin_legacy_cb(client, query: CallbackQuery):
     await query.answer(
