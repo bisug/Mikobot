@@ -349,3 +349,85 @@ async def test_scan_batches_frames_and_keeps_worst_score():
         result = await antinsfw._scan([b"one", b"two"])
 
     assert result.nsfw == 0.8
+
+
+def test_get_media_from_message_large_video_without_thumb_is_scannable():
+    msg = _media_message(
+        spec=None,
+        video=MagicMock(
+            spec=Video, file_id="big_video_id", file_size=80 * 1024 * 1024, thumbs=None
+        ),
+    )
+
+    file_id, media_type = antinsfw.get_media_from_message(msg)
+    assert file_id == "big_video_id"
+    assert media_type == "video"
+
+
+async def test_download_sparse_keeps_head_and_tail_only():
+    file_size = 20 * 1024 * 1024
+    head = b"H" * (2 * 1024 * 1024)
+    tail = b"T" * (2 * 1024 * 1024)
+
+    class FakeClient:
+        def stream_media(self, message, limit=0, offset=0):
+            data = tail if offset < 0 else head
+
+            async def gen():
+                yield data
+
+            return gen()
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        path = Path(temp_dir) / "sparse.media"
+        result = await antinsfw._download_sparse(
+            FakeClient(), MagicMock(), path, file_size
+        )
+
+        assert result == str(path)
+        assert path.stat().st_size == file_size
+        with path.open("rb") as fp:
+            assert fp.read(len(head)) == head
+            fp.seek(-len(tail), 2)
+            assert fp.read() == tail
+            # The middle is a hole, not downloaded bytes.
+            assert path.stat().st_blocks * 512 < file_size // 2
+
+
+async def test_prepare_scan_file_uses_range_read_for_long_video():
+    client = AsyncMock()
+    client.stream_media = MagicMock(
+        side_effect=lambda message, limit=0, offset=0: _chunks(b"X" * 1024 * 1024)
+    )
+    file_size = 80 * 1024 * 1024
+    msg = _media_message(
+        spec=None,
+        video=MagicMock(
+            file_id="big_video_id",
+            file_size=file_size,
+            thumbs=None,
+            duration=600,
+        ),
+    )
+    fake_proc = AsyncMock()
+    fake_proc.returncode = 1  # truncated sparse file: frames still count
+    fake_proc.communicate = AsyncMock(return_value=(b"\xff\xd8FRAME\xff\xd9", b""))
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        with patch(
+            "asyncio.create_subprocess_exec", return_value=fake_proc
+        ) as mock_exec:
+            result = await antinsfw.prepare_scan_file(client, msg, temp_dir)
+
+        assert result == [b"\xff\xd8FRAME\xff\xd9"]
+        client.download_media.assert_not_called()
+        args = mock_exec.call_args[0]
+        assert "-t" in args
+        assert args[args.index("-t") + 1] == "45.000"
+
+
+def _chunks(data):
+    async def gen():
+        yield data
+
+    return gen()

@@ -30,6 +30,11 @@ SCAN_SLOTS = asyncio.Semaphore(max(1, min(2, (os.cpu_count() or 2) // 2)))
 # first frame misses content that appears later.
 VIDEO_SAMPLE_FRAMES = 4
 VIDEO_SAMPLE_WINDOW = 60
+# A long video is read as head + tail 1 MiB chunks around a sparse file, so the
+# container's moov atom is reachable wherever the muxer put it.
+SPARSE_HEAD_CHUNKS = 6
+SPARSE_TAIL_CHUNKS = 2
+SPARSE_READ_TIMEOUT = 30
 SCAN_CACHE: OrderedDict[str, object] = OrderedDict()
 _CACHE_LOCK = threading.Lock()
 _CLASSIFIER_LOCK = threading.Lock()
@@ -141,8 +146,7 @@ def get_media_from_message(message):
         if mime.startswith("video/"):
             if thumb_id:
                 return thumb_id, "image"
-            if int(message.document.file_size or 0) > MAX_FILE_SIZE:
-                return None, None
+            # Large videos are scanned from a head+tail range, not downloaded.
             return message.document.file_id, "video"
         return None, None
 
@@ -175,27 +179,18 @@ def get_media_from_message(message):
         thumb_id = select_best_thumb(getattr(message.animation, "thumbs", None))
         if thumb_id:
             return thumb_id, "image"
-        if message.animation.file_size and message.animation.file_size > MAX_FILE_SIZE:
-            return None, None
         return message.animation.file_id, "video"
 
     if message.video:
         thumb_id = select_best_thumb(getattr(message.video, "thumbs", None))
         if thumb_id:
             return thumb_id, "image"
-        if message.video.file_size and message.video.file_size > MAX_FILE_SIZE:
-            return None, None
         return message.video.file_id, "video"
 
     if message.video_note:
         thumb_id = select_best_thumb(getattr(message.video_note, "thumbs", None))
         if thumb_id:
             return thumb_id, "image"
-        if (
-            message.video_note.file_size
-            and message.video_note.file_size > MAX_FILE_SIZE
-        ):
-            return None, None
         return message.video_note.file_id, "video"
 
     return None, None
@@ -208,6 +203,45 @@ def _media_duration(message) -> float | None:
         if isinstance(duration, (int, float)) and duration > 0:
             return float(duration)
     return None
+
+
+def _media_file_size(message) -> int | None:
+    for attr in ("document", "video", "animation", "video_note", "photo", "sticker"):
+        obj = getattr(message, attr, None)
+        size = getattr(obj, "file_size", None) if obj else None
+        if isinstance(size, int) and size > 0:
+            return size
+    return None
+
+
+async def _download_sparse(client, message, path, file_size):
+    """Read the head and tail of a large video without downloading the middle.
+
+    ffmpeg needs the moov atom and the start of mdat; on a seekable file that
+    is all it reads for the first seconds. The rest of the file stays a hole.
+    """
+    head = bytearray()
+    tail = bytearray()
+    try:
+        async with asyncio.timeout(SPARSE_READ_TIMEOUT):
+            async for chunk in client.stream_media(message, limit=SPARSE_HEAD_CHUNKS):
+                head += chunk
+            async for chunk in client.stream_media(
+                message, limit=SPARSE_TAIL_CHUNKS, offset=-SPARSE_TAIL_CHUNKS
+            ):
+                tail += chunk
+    except Exception as exc:
+        LOGGER.debug("Sparse media read failed: %s", exc)
+        return None
+    if not head:
+        return None
+    with open(path, "wb") as fp:
+        fp.truncate(file_size)
+        fp.write(head)
+        if tail:
+            fp.seek(max(len(head), file_size - len(tail)))
+            fp.write(tail)
+    return str(path)
 
 
 def _split_jpegs(data: bytes) -> list[bytes]:
@@ -245,11 +279,16 @@ async def prepare_scan_file(client, message, temp_dir=None):
     msg_id = getattr(message, "id", None) or "scan"
     chat_id = getattr(getattr(message, "chat", None), "id", "na")
     source = Path(with_temp) / f"source_{chat_id}_{msg_id}.media"
-    try:
-        downloaded = await client.download_media(file_id, file_name=str(source))
-    except Exception as exc:
-        LOGGER.debug("Media download failed for scan: %s", exc)
-        return None
+    file_size = _media_file_size(message)
+    sparse = media_type == "video" and bool(file_size) and file_size > MAX_FILE_SIZE
+    if sparse:
+        downloaded = await _download_sparse(client, message, source, file_size)
+    else:
+        try:
+            downloaded = await client.download_media(file_id, file_name=str(source))
+        except Exception as exc:
+            LOGGER.debug("Media download failed for scan: %s", exc)
+            return None
     if not downloaded:
         return None
 
@@ -265,6 +304,10 @@ async def prepare_scan_file(client, message, temp_dir=None):
 
     duration = _media_duration(message)
     window = min(duration, VIDEO_SAMPLE_WINDOW) if duration else VIDEO_SAMPLE_WINDOW
+    if sparse and duration:
+        # Only the head of the file is present; do not sample past it.
+        head_seconds = duration * (SPARSE_HEAD_CHUNKS * 1024 * 1024) / file_size
+        window = min(window, max(head_seconds, 1.0))
     fps = VIDEO_SAMPLE_FRAMES / max(window, 1.0)
     process = await asyncio.create_subprocess_exec(
         "ffmpeg",
@@ -309,7 +352,9 @@ async def prepare_scan_file(client, message, temp_dir=None):
         except Exception:
             pass
 
-    if process.returncode != 0 or not stdout:
+    # A truncated sparse file makes ffmpeg exit non-zero after it has already
+    # written the frames it could decode, so judge by the output, not the code.
+    if not stdout:
         return None
     frames = _split_jpegs(stdout)
     # A static video yields identical frames; classify each distinct one only.
