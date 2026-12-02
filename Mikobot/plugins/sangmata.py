@@ -13,15 +13,13 @@ from Database.sql.sangmata_sql import (
 from Mikobot import app
 from Mikobot.utils.can_restrict import can_restrict
 from Mikobot.utils.cmdprefix import PREFIX_HANDLER
-from Mikobot.utils.localization import use_chat_lang
 
 
 @app.on_message(
     filters.group & ~filters.bot & ~filters.via_bot,
     group=5,
 )
-@use_chat_lang()
-async def cek_mataa(_, ctx: Message, strings):
+async def cek_mataa(_, ctx: Message):
     if ctx.sender_chat or not is_sangmata_on(ctx.chat.id):
         return
     data = await asyncio.to_thread(get_userdata, ctx.from_user.id)
@@ -44,25 +42,25 @@ async def cek_mataa(_, ctx: Message, strings):
     ):
         msg += f"<b>Imposter</b>\n\nUser: {ctx.from_user.mention} [<code>{ctx.from_user.id}</code>]\n"
     if usernamebefore != ctx.from_user.username:
-        usernamebefore = f"@{usernamebefore}" if usernamebefore else strings("no_uname")
+        usernamebefore = (
+            f"@{usernamebefore}" if usernamebefore else "<code>No Username</code>"
+        )
         usernameafter = (
             f"@{ctx.from_user.username}"
             if ctx.from_user.username
-            else strings("no_uname")
+            else "<code>No Username</code>"
         )
-        msg += strings("uname_change_msg").format(bef=usernamebefore, aft=usernameafter)
+        msg += f"✨ Changed username from {usernamebefore} ➡️ {usernameafter}.\n"
         changed = True
     if first_name != ctx.from_user.first_name:
-        msg += strings("firstname_change_msg").format(
-            bef=first_name, aft=ctx.from_user.first_name
+        msg += (
+            f"✨ Changed first name from {first_name} ➡️ {ctx.from_user.first_name}.\n"
         )
         changed = True
     if lastname_before != ctx.from_user.last_name:
-        lastname_before = lastname_before or strings("no_last_name")
-        lastname_after = ctx.from_user.last_name or strings("no_last_name")
-        msg += strings("lastname_change_msg").format(
-            bef=lastname_before, aft=lastname_after
-        )
+        lastname_before = lastname_before or "<code>No Last Name</code>"
+        lastname_after = ctx.from_user.last_name or "<code>No Last Name</code>"
+        msg += f"✨ Changed last name from {lastname_before} ➡️ {lastname_after}.\n"
         changed = True
     if changed:
         await asyncio.to_thread(
@@ -90,26 +88,27 @@ async def cek_mataa(_, ctx: Message, strings):
     & ~filters.via_bot
 )
 @can_restrict
-@use_chat_lang()
-async def set_mataa(_, ctx: Message, strings):
+async def set_mataa(_, ctx: Message):
     if len(ctx.command) == 1:
-        return await ctx.reply(strings("set_sangmata_help").format(cmd=ctx.command[0]))
+        return await ctx.reply(
+            f"Use <code>/{ctx.command[0]} on</code>, to enable Mikomata. If you want to disable it, you can use the off parameter."
+        )
     if ctx.command[1] == "on":
         cekset = is_sangmata_on(ctx.chat.id)
         if cekset:
-            await ctx.reply(strings("sangmata_already_on"))
+            await ctx.reply("Mikomata already enabled in your groups.")
         else:
             sangmata_on(ctx.chat.id)
-            await ctx.reply(strings("sangmata_enabled"))
+            await ctx.reply("Mikomata enabled in your groups.")
     elif ctx.command[1] == "off":
         cekset = is_sangmata_on(ctx.chat.id)
         if not cekset:
-            await ctx.reply(strings("sangmata_already_off"))
+            await ctx.reply("Mikomata already disabled in your groups.")
         else:
             sangmata_off(ctx.chat.id)
-            await ctx.reply(strings("sangmata_disabled"))
+            await ctx.reply("Mikomata disabled in your groups.")
     else:
-        await ctx.reply(strings("wrong_param"))
+        await ctx.reply("Unknown parameter, use only on/off.")
 
 
 __help__ = """

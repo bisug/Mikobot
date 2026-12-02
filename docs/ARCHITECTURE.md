@@ -159,9 +159,8 @@ loop cannot roll back a worker's.
 
 ## Localization
 
-`Mikobot/utils/localization.py` loads JSON catalogs from `locales/`. `en-US` is enabled, with
-`id-ID` and `id-JW` available. The per user and per chat language is stored in PostgreSQL through
-`Database/sql/locale_sql.py`.
+Bot replies are hardcoded in English. Per-chat language selection from `/setlang` is stored in
+PostgreSQL through `Database/sql/locale_sql.py`.
 
 ## Chat migration
 

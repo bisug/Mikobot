@@ -102,6 +102,8 @@ async def no_longer_afk(client, message: Message):
 @on_message(GROUPS, chained=True)
 async def reply_afk(client, message: Message):
     userc = message.from_user
+    if not userc:
+        return
     userc_id = userc.id
     chk_users = []
 

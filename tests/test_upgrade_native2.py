@@ -12,8 +12,6 @@ from PIL import Image
 import Mikobot.__main__ as main
 from Mikobot.plugins import pkang, stickers, telegraph
 
-STRINGS = lambda key: key  # noqa: E731 - locale strings are not under test
-
 
 async def test_idle_delegates_to_library_idle(monkeypatch):
     idle = AsyncMock()
@@ -66,7 +64,7 @@ async def test_unkang_uses_delete_sticker_from_set(monkeypatch):
     pp.edit = AsyncMock()
     ctx.reply = AsyncMock(return_value=pp)
 
-    await stickers.unkangs.__wrapped__(client, ctx, STRINGS)
+    await stickers.unkangs(client, ctx)
 
     client.delete_sticker_from_set.assert_awaited_once_with("file-id")
 
@@ -105,7 +103,7 @@ async def _kang_with_media(media):
     prog = MagicMock()
     prog.edit = AsyncMock()
     ctx.reply = AsyncMock(return_value=prog)
-    await stickers.kang_sticker.__wrapped__(client, ctx, STRINGS)
+    await stickers.kang_sticker(client, ctx)
     return client, prog
 
 

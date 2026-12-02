@@ -113,8 +113,8 @@ PostgreSQL is the only store. MongoDB was retired after every feature moved acro
 | HTTP client | [`Mikobot/state.py`](Mikobot/state.py) | One shared `httpx.AsyncClient` with HTTP/2 and a 20 second timeout |
 | Plugins | [`Mikobot/plugins`](Mikobot/plugins) | 62 feature modules, auto-discovered |
 | SQL layer | [`Database/sql`](Database/sql) | 29 SQLAlchemy model modules, 56 tables, backed by PostgreSQL; see [docs/DATABASE.md](docs/DATABASE.md) |
-| Shared helpers | [`Mikobot/utils`](Mikobot/utils), [`Mikobot/plugins/helper_funcs`](Mikobot/plugins/helper_funcs) | Caching, custom filters, error capture, localization, message parsing, readable sizes |
-| Static assets | [`Extra`](Extra), [`locales`](locales) | Fonts, default avatars, catalogs for `en-US`, `id-ID`, `id-JW` |
+| Shared helpers | [`Mikobot/utils`](Mikobot/utils), [`Mikobot/plugins/helper_funcs`](Mikobot/plugins/helper_funcs) | Caching, custom filters, error capture, message parsing, readable sizes |
+| Static assets | [`Extra`](Extra) | Fonts and default avatars |
 
 ### Startup sequence
 
@@ -193,7 +193,6 @@ execution. Persistence, reply construction and error handling wrap that flow.
 | --- | --- | --- | --- |
 | Unidecode | 1.4.0 | Transliteration for search and fonts | [PyPI](https://pypi.org/project/unidecode/) |
 | humanize | 4.16.0 | Relative timestamps | [PyPI](https://pypi.org/project/humanize/) |
-| locales | bundled | `en-US`, `id-ID`, `id-JW` catalogs | [locales](locales) |
 
 ### Tooling
 
@@ -256,12 +255,11 @@ YaeMiko/
 │   ├── state.py                 Shared httpx client
 │   ├── elevated_users.json      Runtime elevated user additions
 │   ├── plugins/                 62 feature modules + helper_funcs
-│   └── utils/                   Caching, filters, error capture, localization, parsing
+│   └── utils/                   Caching, filters, error capture, parsing
 ├── Database/
 │   └── sql/                     29 SQLAlchemy model modules
 ├── Infamous/                    Static start and repo keyboards
 ├── Extra/                       Fonts and default images
-├── locales/                     en-US, id-ID, id-JW catalogs
 ├── tests/                       unittest regression suite
 ├── docs/                        Documentation and SVG diagrams
 │   ├── ARCHITECTURE.md

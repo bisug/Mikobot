@@ -31,7 +31,6 @@ from Mikobot import MESSAGE_DUMP, app
 from Mikobot.logger import LOGGER
 from Mikobot.state import state
 from Mikobot.utils.cmdprefix import PREFIX_HANDLER
-from Mikobot.utils.localization import use_chat_lang
 
 
 def get_emoji_regex():
@@ -54,15 +53,14 @@ MAX_MEDIA_SIZE = 20 * 1024 * 1024
 
 
 @app.on_message(filters.command(["getsticker"], PREFIX_HANDLER), group=111)
-@use_chat_lang()
-async def getsticker_(self: Client, ctx: Message, strings):
+async def getsticker_(self: Client, ctx: Message):
     if not ctx.reply_to_message:
-        return await ctx.reply(strings("not_sticker"))
+        return await ctx.reply("This is not a sticker!")
     sticker = ctx.reply_to_message.sticker
     if not sticker:
         return await ctx.reply("Only stickers are supported.")
     if sticker.is_animated:
-        return await ctx.reply(strings("no_anim_stick"))
+        return await ctx.reply("Animated stickers are not supported!")
     with tempfile.TemporaryDirectory(prefix="yae-sticker-") as tempdir:
         sticker_file = await self.download_media(
             message=ctx.reply_to_message,
@@ -119,8 +117,7 @@ async def getstickerid(_, ctx: Message):
 
 
 @app.on_message(filters.command("unkang", PREFIX_HANDLER) & filters.reply, group=555)
-@use_chat_lang()
-async def unkangs(self: Client, ctx: Message, strings):
+async def unkangs(self: Client, ctx: Message):
     if not ctx.from_user:
         return await ctx.reply(
             "Use this command in a private chat to remove a sticker."
@@ -128,22 +125,23 @@ async def unkangs(self: Client, ctx: Message, strings):
     if sticker := ctx.reply_to_message.sticker:
         if str(ctx.from_user.id) not in sticker.set_name:
             return await ctx.reply("This sticker is not from your pack.")
-        pp = await ctx.reply(strings("unkang_msg"))
+        pp = await ctx.reply("Trying to remove from pack...")
         try:
             await app.delete_sticker_from_set(sticker.file_id)
-            await pp.edit(strings("unkang_success"))
+            await pp.edit("The sticker has been removed from your pack.")
         except Exception as e:
-            await pp.edit(strings("unkang_error").format(e=e))
+            await pp.edit(f"Failed to remove sticker from your pack.\n\nERR: {e}")
     else:
-        await ctx.reply(strings("unkang_help").format(c=self.me.username))
+        await ctx.reply(
+            f"Please reply to a sticker created by {self.me.username} to remove it from your pack."
+        )
 
 
 @app.on_message(filters.command(["kang"], PREFIX_HANDLER), group=666)
-@use_chat_lang()
-async def kang_sticker(self: Client, ctx: Message, strings):
+async def kang_sticker(self: Client, ctx: Message):
     if not ctx.from_user:
-        return await ctx.reply(strings("anon_warn"))
-    prog_msg = await ctx.reply(strings("kang_msg"))
+        return await ctx.reply("You are an anonymous admin, kang stickers in my PM.")
+    prog_msg = await ctx.reply("Trying to steal your sticker...")
     sticker_emoji = "✔️"
     packnum = 0
     packname_found = False
@@ -248,7 +246,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                     )
                 resize = True
         else:
-            return await prog_msg.edit(strings("kang_help"))
+            return await prog_msg.edit("Want me to guess the sticker? Please tag a sticker.")
         try:
             if resize:
                 filename = await asyncio.to_thread(resize_image, filename)
@@ -288,7 +286,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
             msg_ = media.updates[-1].message
             stkr_file = msg_.media.document
             if packname_found:
-                await prog_msg.edit(strings("exist_pack"))
+                await prog_msg.edit("<code>Using existing sticker pack...</code>")
                 await self.invoke(
                     AddStickerToSet(
                         stickerset=InputStickerSetShortName(short_name=packname),
@@ -303,7 +301,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                     )
                 )
             else:
-                await prog_msg.edit(strings("new_packs"))
+                await prog_msg.edit("<b>Creating a new sticker pack...</b>")
                 stkr_title = f"{ctx.from_user.first_name}'s"
                 if animated:
                     stkr_title += "AnimPack"
@@ -331,12 +329,12 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                     )
                 except PeerIdInvalid:
                     return await prog_msg.edit(
-                        strings("please_start_msg"),
+                        "It looks like you've never interacted with me in private chat, you need to do that first...",
                         reply_markup=InlineKeyboardMarkup(
                             inline_keyboard=[
                                 [
                                     InlineKeyboardButton(
-                                        text=strings("click_me"),
+                                        text="Click Me",
                                         url=f"https://t.me/{self.me.username}?start",
                                         style=ButtonStyle.PRIMARY,
                                     )
@@ -346,7 +344,9 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                     )
 
         except BadRequest:
-            return await prog_msg.edit(strings("pack_full"))
+            return await prog_msg.edit(
+                "Your Sticker Pack is full if your pack is not in v1 Type /kang 1, if it is not in v2 Type /kang 2 and so on."
+            )
         except Exception as all_e:
             await prog_msg.edit(f"{all_e.__class__.__name__} : {all_e}")
         else:
@@ -354,7 +354,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                 inline_keyboard=[
                     [
                         InlineKeyboardButton(
-                            text=strings("viewpack"),
+                            text="VIEW PACK",
                             url=f"https://t.me/addstickers/{packname}",
                             style=ButtonStyle.PRIMARY,
                         )
@@ -362,7 +362,7 @@ async def kang_sticker(self: Client, ctx: Message, strings):
                 ]
             )
             await prog_msg.edit(
-                strings("kang_success").format(emot=sticker_emoji),
+                f"<b>Your sticker has been added! \nFor a fast update, remove your pack & add it again.</b>\n<b>Emoji:</b> {sticker_emoji}",
                 reply_markup=markup,
             )
             await self.delete_messages(
