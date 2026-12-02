@@ -14,6 +14,7 @@ from Mikobot.plugins import pkang, stickers, telegraph
 
 STRINGS = lambda key: key  # noqa: E731 - locale strings are not under test
 
+
 async def test_idle_delegates_to_library_idle(monkeypatch):
     idle = AsyncMock()
     monkeypatch.setattr(pyrogram, "idle", idle)

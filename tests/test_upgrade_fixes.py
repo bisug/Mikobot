@@ -89,9 +89,7 @@ async def test_get_user_id_accepts_five_character_username(monkeypatch):
     row = MagicMock()
     row.user_id = 42
     row.username = "abcde"
-    monkeypatch.setattr(
-        users_plugin.sql, "get_userid_by_name", lambda username: [row]
-    )
+    monkeypatch.setattr(users_plugin.sql, "get_userid_by_name", lambda username: [row])
 
     assert await users_plugin.get_user_id("abcde") == 42
 
@@ -106,7 +104,9 @@ async def test_quote_fallback_keeps_messages(monkeypatch):
     monkeypatch.setattr(quotely_plugin, "async_searcher", searcher)
     quotly = quotely_plugin.Quotly()
     monkeypatch.setattr(
-        quotly, "_format_quote", AsyncMock(side_effect=lambda message, **k: str(message))
+        quotly,
+        "_format_quote",
+        AsyncMock(side_effect=lambda message, **k: str(message)),
     )
 
     with pytest.raises(RuntimeError):

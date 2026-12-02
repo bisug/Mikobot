@@ -59,7 +59,9 @@ async def bulk_moderation(client, message: Message):
                 break
             except FLOOD_WAIT_ERRORS as error:
                 if attempt == 2:
-                    LOGGER.warning("Gave up on member %s after FloodWait", member.user.id)
+                    LOGGER.warning(
+                        "Gave up on member %s after FloodWait", member.user.id
+                    )
                     break
                 await sleep(flood_wait_seconds(error))
             except RPCError:
