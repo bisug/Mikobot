@@ -1,8 +1,4 @@
 # Heroku buildpack deploy: keep the slug small.
-# The classic Python buildpack rejects two package-manager files, so the
-# lockfile is kept and requirements.txt (used by local and VPS installs) is
-# excluded from the slug.
-requirements.txt
 
 .git
 .github

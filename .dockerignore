@@ -20,7 +20,6 @@ Procfile
 app.json
 railway.json
 render.yaml
-requirements.txt
 stackhost.yaml
 stackhost.yml
 *.session

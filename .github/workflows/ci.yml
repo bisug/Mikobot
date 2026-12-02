@@ -34,16 +34,19 @@ jobs:
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
       - name: Check lockfile is current
         run: uv lock --check
-      - name: Check runtime pins match requirements.txt
+      - name: Check runtime pins match pyproject.toml
         run: |
           python - <<'PY'
+          import tomllib
           from importlib.metadata import version
 
+          with open("pyproject.toml", "rb") as f:
+              deps = tomllib.load(f)["project"]["dependencies"]
+
           pins = {}
-          for line in open("requirements.txt"):
-              line = line.split("#")[0].strip()
-              if "==" in line:
-                  name, pinned = line.split("==", 1)
+          for dep in deps:
+              if "==" in dep:
+                  name, pinned = dep.split("==", 1)
                   pins[name.split("[")[0].strip().lower()] = pinned.split(";")[0].strip()
 
           for name in ("kurigram", "sqlalchemy", "psycopg", "onnxruntime", "kuricrypt", "uvloop"):

@@ -61,9 +61,7 @@ def test_heroku_uses_buildpacks_not_container():
     assert not (ROOT / "Aptfile").exists()
 
     slugignore = (ROOT / ".slugignore").read_text(encoding="utf-8")
-    assert "requirements.txt" in slugignore
     assert "tests" in slugignore
 
-    # The Python buildpack installs from uv.lock; keeping requirements.txt in
-    # the slug would make the classic buildpack reject the app.
+    # The Python buildpack installs from uv.lock.
     assert (ROOT / "uv.lock").exists()

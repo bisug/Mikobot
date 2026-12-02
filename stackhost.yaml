@@ -17,7 +17,7 @@ commands:
   # Apt packages (restricted to StackHost-approved list, e.g. inxi; ffmpeg is pre-installed in python-nodejs)
   package: ""
   build:
-    - pip install -r requirements.txt
+    - pip install --no-cache-dir uv && uv sync --frozen --no-dev
   start: python3 -m Mikobot
 
 repository:
