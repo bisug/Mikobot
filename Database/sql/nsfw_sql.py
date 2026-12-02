@@ -4,7 +4,7 @@ The message itself is deleted, so the stored file_id and file_unique_id are the
 only remaining handle on the content that triggered the filter.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
@@ -14,14 +14,10 @@ from sqlalchemy import (
     Integer,
     String,
     UnicodeText,
-    delete,
+    select,
 )
 
 from Database.sql import BASE, SESSION, unit_of_work_guard
-
-# A spam wave must not grow this table forever; older rows are pruned as new
-# ones arrive, so no separate cleanup job is needed.
-RETENTION_DAYS = 30
 
 
 class FlaggedMedia(BASE):
@@ -81,9 +77,17 @@ def log_flagged_media(
             nsfw_score=nsfw_score,
         )
     )
-    SESSION.execute(
-        delete(FlaggedMedia).where(
-            FlaggedMedia.created < datetime.now() - timedelta(days=RETENTION_DAYS)
-        )
-    )
     SESSION.commit()
+
+
+@unit_of_work_guard
+def get_flagged_media(chat_id, limit=50):
+    try:
+        return SESSION.scalars(
+            select(FlaggedMedia)
+            .where(FlaggedMedia.chat_id == str(chat_id))
+            .order_by(FlaggedMedia.id.desc())
+            .limit(limit)
+        ).all()
+    finally:
+        SESSION.close()
