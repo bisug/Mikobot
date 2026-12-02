@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from PIL import Image
+from pyrogram.enums import ParseMode
 from pyrogram.types import Message, Photo, Sticker, Thumbnail, Video
 
 from Mikobot.plugins import antinsfw
@@ -156,7 +157,7 @@ async def test_detect_nsfw_deletes_and_notifies_even_for_dev_user():
     msg.delete.assert_called_once()
     client.send_message.assert_called_once()
     assert (
-        "NSFW Image Detected & Deleted Successfully"
+        "NSFW Media Detected &amp; Deleted Successfully"
         in client.send_message.call_args[1]["text"]
     )
 
@@ -181,6 +182,33 @@ async def test_detect_nsfw_stores_flagged_media_id():
     assert kwargs["file_unique_id"] == "uniq_1"
     assert kwargs["media_type"] == "image"
     assert kwargs["nsfw_score"] == NSFW_PREDICTION.nsfw
+
+
+async def test_detect_nsfw_escapes_channel_title_in_alert():
+    client = AsyncMock()
+    msg = _media_message(
+        spec=None,
+        photo=MagicMock(file_size=500, file_id="photo_file_id", thumbs=None),
+    )
+    msg.chat.id = NSFW_CHAT_ID
+    msg.message_thread_id = None
+    msg.from_user = None
+    msg.sender_chat = MagicMock(
+        id=-100123, title="<b>Evil</b> [x](https://evil.example)"
+    )
+    msg.delete = AsyncMock()
+
+    with (
+        patch("Database.sql.toggle_sql.is_nsfw_on", return_value=True),
+        patch("Mikobot.plugins.antinsfw.prepare_scan_file", return_value=SCAN_PATH),
+        patch("Mikobot.plugins.antinsfw._scan", return_value=NSFW_PREDICTION),
+    ):
+        await antinsfw.detect_nsfw(client, msg)
+
+    call = client.send_message.call_args[1]
+    assert call["parse_mode"] == ParseMode.HTML
+    assert "&lt;b&gt;Evil" in call["text"]
+    assert "https://evil.example" in call["text"]
 
 
 async def test_detect_nsfw_warns_when_bot_cannot_delete():
@@ -266,7 +294,10 @@ async def test_lru_cache_deduplicates_media_scans():
     )
 
     # Pre-populate cache
-    antinsfw.set_cached_result("unique_hash_999", Prediction(sfw=0.05, nsfw=0.95))
+    antinsfw.set_cached_result(
+        antinsfw._cache_key("unique_hash_999", "image"),
+        Prediction(sfw=0.05, nsfw=0.95),
+    )
 
     with (
         patch("Database.sql.toggle_sql.is_nsfw_on", return_value=True),
@@ -424,6 +455,159 @@ async def test_prepare_scan_file_uses_range_read_for_long_video():
         args = mock_exec.call_args[0]
         assert "-t" in args
         assert args[args.index("-t") + 1] == "45.000"
+
+
+def test_get_media_from_message_long_video_with_thumb_is_frame_sampled():
+    thumb = MagicMock(spec=Thumbnail, file_id="thumb_file_id")
+    msg = _media_message(
+        spec=None,
+        video=MagicMock(
+            spec=Video,
+            file_id="long_video_id",
+            file_size=5 * 1024 * 1024,
+            thumbs=[thumb],
+            duration=600,
+        ),
+    )
+
+    file_id, media_type = antinsfw.get_media_from_message(msg)
+    assert file_id == "long_video_id"
+    assert media_type == "video"
+
+
+def test_split_jpegs_keeps_complete_frames_only():
+    data = b"\xff\xd8ONE\xff\xd9\xff\xd8TWO\xff\xd9\xff\xd8TRUNCATED"
+
+    assert antinsfw._split_jpegs(data) == [
+        b"\xff\xd8ONE\xff\xd9",
+        b"\xff\xd8TWO\xff\xd9",
+    ]
+
+
+async def test_download_sparse_returns_none_when_read_fails():
+    class BrokenClient:
+        def stream_media(self, message, limit=0, offset=0):
+            async def gen():
+                raise OSError("network down")
+                yield b""
+
+            return gen()
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        path = Path(temp_dir) / "sparse.media"
+        result = await antinsfw._download_sparse(
+            BrokenClient(), MagicMock(), path, 20 * 1024 * 1024
+        )
+        assert result is None
+        assert not path.exists()
+
+
+async def test_prepare_scan_file_removes_temp_when_ffmpeg_is_missing():
+    with tempfile.TemporaryDirectory() as temp_dir:
+        source_path = Path(temp_dir) / "source_video.media"
+        source_path.write_bytes(b"fake_video_bytes")
+
+        client = AsyncMock()
+        client.download_media.return_value = str(source_path)
+        msg = _media_message(
+            spec=None,
+            video=MagicMock(
+                file_size=500, file_id="video_123", thumbs=None, duration=12
+            ),
+        )
+
+        with patch(
+            "asyncio.create_subprocess_exec", side_effect=FileNotFoundError("ffmpeg")
+        ):
+            result = await antinsfw.prepare_scan_file(client, msg, temp_dir)
+
+        assert result is None
+        assert not source_path.exists()
+
+
+async def test_scan_media_removes_file_and_propagates_failure():
+    client = AsyncMock()
+    msg = _media_message(
+        spec=None,
+        photo=MagicMock(file_size=500, file_id="photo_123", thumbs=None),
+    )
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        target = Path(temp_dir) / "scan.png"
+        Image.new("RGB", (50, 50)).save(target)
+
+        with (
+            patch(
+                "Mikobot.plugins.antinsfw.prepare_scan_file", return_value=str(target)
+            ),
+            patch(
+                "Mikobot.plugins.antinsfw._scan", side_effect=RuntimeError("model down")
+            ),
+        ):
+            try:
+                await antinsfw.scan_media(client, msg)
+            except RuntimeError:
+                pass
+            else:
+                raise AssertionError("scan failure must propagate to the caller")
+
+        assert not target.exists()
+
+
+async def test_detect_nsfw_scan_failure_keeps_message():
+    client = AsyncMock()
+    msg = _nsfw_message()
+
+    with (
+        patch("Database.sql.toggle_sql.is_nsfw_on", return_value=True),
+        patch("Mikobot.plugins.antinsfw.prepare_scan_file", return_value=SCAN_PATH),
+        patch("Mikobot.plugins.antinsfw._scan", side_effect=RuntimeError("model down")),
+    ):
+        await antinsfw.detect_nsfw(client, msg)
+
+    msg.delete.assert_not_called()
+    client.send_message.assert_not_called()
+
+
+def test_log_flagged_media_persists_and_prunes_old_rows(monkeypatch):
+    from datetime import datetime, timedelta
+
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import scoped_session, sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    import Database.sql as db
+    from Database.sql import nsfw_sql
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    nsfw_sql.FlaggedMedia.__table__.create(engine)
+    uow = db.UnitOfWorkSession(scoped_session(sessionmaker(bind=engine)))
+    monkeypatch.setattr(db, "SESSION", uow)
+    monkeypatch.setattr(nsfw_sql, "SESSION", uow)
+
+    table = nsfw_sql.FlaggedMedia.__table__
+    with engine.begin() as conn:
+        conn.execute(
+            table.insert().values(
+                chat_id="-100",
+                message_id=1,
+                user_id=1,
+                file_id="old",
+                file_unique_id="old",
+                media_type="image",
+                nsfw_score=0.9,
+                created=datetime.now() - timedelta(days=nsfw_sql.RETENTION_DAYS + 1),
+            )
+        )
+
+    nsfw_sql.log_flagged_media(-100, 2, 1, "new", "new", "image", 0.95)
+
+    with engine.connect() as conn:
+        rows = conn.execute(select(table)).all()
+
+    assert [row.file_unique_id for row in rows] == ["new"]
 
 
 def _chunks(data):
