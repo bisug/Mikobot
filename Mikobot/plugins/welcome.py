@@ -53,7 +53,11 @@ from Mikobot import app as client
 from Mikobot.events import on_callback, on_chat_member_updated, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.connection import connected
-from Mikobot.plugins.helper_funcs.alternate import typing_action
+from Mikobot.plugins.helper_funcs.alternate import (
+    ephemeral_params_for,
+    send_ephemeral,
+    typing_action,
+)
 from Mikobot.plugins.helper_funcs.chat_status import check_admin, is_user_ban_protected
 from Mikobot.plugins.helper_funcs.misc import build_keyboard, revert_buttons
 from Mikobot.plugins.helper_funcs.msg_types import get_welcome_type, video_note_sender
@@ -318,6 +322,7 @@ async def send(
     keyboard,
     backup_message,
     clean_source: bool = True,
+    ephemeral_params=None,
 ):
     chat = source_message.chat
 
@@ -342,13 +347,14 @@ async def send(
         thread = None
     try:
         try:
-            msg = await client.send_message(
-                chat.id,
-                text,
-                parse_mode=ParseMode.HTML,
-                reply_markup=keyboard,
-                message_thread_id=thread,
-            )
+            send_kwargs = {
+                "parse_mode": ParseMode.HTML,
+                "reply_markup": keyboard,
+                "message_thread_id": thread,
+            }
+            if ephemeral_params is not None:
+                send_kwargs["ephemeral_message_parameters"] = ephemeral_params
+            msg = await client.send_message(chat.id, text, **send_kwargs)
         except RPCError:
             msg = await source_message.reply_text(
                 text,
@@ -861,9 +867,11 @@ async def welcome(client, message: Message):
         pref, welcome_m, cust_content, welcome_type = await asyncio.to_thread(
             sql.get_welc_pref, chat.id
         )
-        await message.reply_text(
+        await send_ephemeral(
+            message,
             f"Welcome setting: `{pref}`.\n"
             f"The welcome message (with `{{}}` left unfilled):",
+            client=client,
             parse_mode=ParseMode.MARKDOWN,
         )
 
@@ -871,7 +879,12 @@ async def welcome(client, message: Message):
             buttons = await asyncio.to_thread(sql.get_welc_buttons, chat.id)
             if noformat:
                 welcome_m += revert_buttons(buttons)
-                await message.reply_text(welcome_m, parse_mode=ParseMode.DISABLED)
+                await send_ephemeral(
+                    message,
+                    welcome_m,
+                    client=client,
+                    parse_mode=ParseMode.DISABLED,
+                )
             else:
                 keyb = build_keyboard(buttons)
                 keyboard = InlineKeyboardMarkup(inline_keyboard=keyb) if keyb else None
@@ -881,6 +894,7 @@ async def welcome(client, message: Message):
                     keyboard,
                     sql.DEFAULT_WELCOME,
                     clean_source=False,
+                    ephemeral_params=ephemeral_params_for(message),
                 )
         else:
             buttons = await asyncio.to_thread(sql.get_welc_buttons, chat.id)
@@ -934,9 +948,11 @@ async def goodbye(client, message: Message):
         pref, goodbye_m, goodbye_type = await asyncio.to_thread(
             sql.get_gdbye_pref, chat.id
         )
-        await message.reply_text(
+        await send_ephemeral(
+            message,
             f"Goodbye setting: `{pref}`.\n"
             f"The goodbye message (with `{{}}` left unfilled):",
+            client=client,
             parse_mode=ParseMode.MARKDOWN,
         )
 
@@ -944,7 +960,12 @@ async def goodbye(client, message: Message):
             buttons = await asyncio.to_thread(sql.get_gdbye_buttons, chat.id)
             if noformat:
                 goodbye_m += revert_buttons(buttons)
-                await message.reply_text(goodbye_m, parse_mode=ParseMode.DISABLED)
+                await send_ephemeral(
+                    message,
+                    goodbye_m,
+                    client=client,
+                    parse_mode=ParseMode.DISABLED,
+                )
 
             else:
                 keyb = build_keyboard(buttons)
@@ -955,6 +976,7 @@ async def goodbye(client, message: Message):
                     keyboard,
                     sql.DEFAULT_GOODBYE,
                     clean_source=False,
+                    ephemeral_params=ephemeral_params_for(message),
                 )
 
         else:

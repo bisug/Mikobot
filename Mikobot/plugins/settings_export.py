@@ -31,7 +31,11 @@ from Mikobot import app as client
 from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.connection import connected
-from Mikobot.plugins.helper_funcs.alternate import typing_action
+from Mikobot.plugins.helper_funcs.alternate import (
+    send_ephemeral,
+    send_ephemeral_document,
+    typing_action,
+)
 from Mikobot.plugins.helper_funcs.chat_status import check_admin
 from Mikobot.utils.parser import mention_html
 
@@ -145,15 +149,17 @@ async def export(client, message: Message) -> str:
     """Send this chat's settings as a JSON file."""
     chat_id, chat, error = await _resolve(message, need_owner=False)
     if error:
-        await message.reply_text(error)
+        await send_ephemeral(message, error, client=client)
         return ""
 
     args = message.command[1:] if len(message.command) > 1 else []
     unknown = [a.lower() for a in args if a.lower() not in EXPORT_MODULES]
     if unknown:
-        await message.reply_text(
+        await send_ephemeral(
+            message,
             f"Cannot export: <code>{html.escape(', '.join(unknown))}</code>. "
             f"Available: <code>{', '.join(EXPORT_MODULES)}</code>",
+            client=client,
             parse_mode=ParseMode.HTML,
         )
         return ""
@@ -166,8 +172,10 @@ async def export(client, message: Message) -> str:
     name = f"settings_{abs(int(chat_id))}.json"
     with io.BytesIO(payload.encode()) as output:
         output.name = name
-        await message.reply_document(
+        await send_ephemeral_document(
+            message,
             document=output,
+            client=client,
             caption=(
                 f"Settings export for <b>{html.escape(chat.title)}</b>."
                 f"\nReply to this with <code>/import</code> to apply it elsewhere."

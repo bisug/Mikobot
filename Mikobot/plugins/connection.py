@@ -16,7 +16,11 @@ import Database.sql.connection_sql as sql
 from Mikobot import DEV_USERS, DRAGONS
 from Mikobot.events import on_callback, on_message
 from Mikobot.plugins.helper_funcs import chat_status
-from Mikobot.plugins.helper_funcs.alternate import send_message, typing_action
+from Mikobot.plugins.helper_funcs.alternate import (
+    send_ephemeral,
+    send_message,
+    typing_action,
+)
 
 check_admin = chat_status.check_admin
 
@@ -90,7 +94,7 @@ async def connection_chat(client, message: Message):
         text = "You are currently connected to {}.\n".format(chat_name)
     else:
         text = "You are currently not connected in any group.\n"
-    await send_message(message, text, parse_mode=ParseMode.MARKDOWN)
+    await send_ephemeral(message, text, client=client, parse_mode=ParseMode.MARKDOWN)
 
 
 @on_message(filters.command("reconnect"), chained=True)

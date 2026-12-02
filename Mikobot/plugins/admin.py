@@ -25,7 +25,7 @@ from Mikobot import DRAGONS, chat_data
 from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.disable import disableable
-from Mikobot.plugins.helper_funcs.alternate import send_message
+from Mikobot.plugins.helper_funcs.alternate import send_ephemeral, send_message
 from Mikobot.plugins.helper_funcs.chat_status import (
     ADMIN_CACHE,
     THREAD_LOCK,
@@ -422,7 +422,7 @@ async def demote(client, message: Message):
 async def refresh_admin(client, message: Message):
     _forget_admins(message.chat.id)
 
-    await message.reply_text("Admin list refreshed.")
+    await send_ephemeral(message, "Admin list refreshed.", client=client)
 
 
 @connection_status

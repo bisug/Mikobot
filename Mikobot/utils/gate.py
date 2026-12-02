@@ -16,6 +16,7 @@ from pyrogram.errors import RPCError
 
 from Mikobot.logger import LOGGER
 from Mikobot.utils.consts import ChatID
+from Mikobot.utils.ephemeral import send_ephemeral
 
 # Telegram drops a chat action roughly five seconds after it is sent, so the
 # indicator is repeated on this interval while the handler runs.
@@ -50,18 +51,18 @@ def chain(func):
     return func
 
 
-async def _action_reply(event, text):
+async def _action_reply(event, text, client=None):
     """Reply through whatever event we were handed, matching the old behaviour."""
-    # A message replies with text, a callback query answers.
+    # A message replies ephemerally in groups when possible; a callback query answers.
     reply_text = getattr(event, "reply_text", None)
     if reply_text is not None:
-        return await reply_text(text)
+        return await send_ephemeral(event, text, client=client)
     answer = getattr(event, "answer", None)
     if answer is not None:
         return await answer(text)
     message = getattr(event, "message", None)
     if message is not None:
-        return await message.reply_text(text)
+        return await send_ephemeral(message, text, client=client)
     return None
 
 
@@ -218,6 +219,7 @@ async def enforce(client, event, handler) -> bool:
                     await _action_reply(
                         event,
                         "Send /connect in a group that you and I have in common first.",
+                        client=client,
                     )
                     return False
                 continue
@@ -228,7 +230,7 @@ async def enforce(client, event, handler) -> bool:
                 if drop and await _silently_drop(event):
                     return False
                 if await _admin_error_replies_enabled(event, spec):
-                    await _action_reply(event, text)
+                    await _action_reply(event, text, client=client)
                 return False
 
     return True

@@ -21,6 +21,10 @@ import Database.sql.sangmata_sql as sangmata_sql
 import Database.sql.toggle_sql as toggle_sql
 from Database.sql import SESSION
 from Mikobot.events import on_callback, on_message
+from Mikobot.plugins.helper_funcs.alternate import (
+    edit_ephemeral_or_reply,
+    send_ephemeral,
+)
 from Mikobot.plugins.helper_funcs.chat_status import check_admin, is_user_admin
 
 CLEAN_TYPES = ("admin", "user", "other")
@@ -273,11 +277,15 @@ async def set_language(client, message: Message):
         code = normalize_language(args[0])
         if code:
             await asyncio.to_thread(_set_language, message.chat.id, code)
-            await message.reply_text(f"Language set to {code}.")
+            await send_ephemeral(message, f"Language set to {code}.", client=client)
             return
-        await message.reply_text("Unknown language code. Pick one below.")
-    await message.reply_text(
+        await send_ephemeral(
+            message, "Unknown language code. Pick one below.", client=client
+        )
+    await send_ephemeral(
+        message,
         "Choose a language code:",
+        client=client,
         reply_markup=_language_markup(),
     )
 
@@ -292,7 +300,7 @@ async def language_button(client, query: CallbackQuery):
         await query.answer("Only admins can change the language.", show_alert=True)
         return
     await asyncio.to_thread(_set_language, query.message.chat.id, code)
-    await query.message.edit_text(f"Language set to {code}.")
+    await edit_ephemeral_or_reply(query, f"Language set to {code}.", client=client)
     await query.answer()
 
 

@@ -40,6 +40,10 @@ from Mikobot import (
 from Mikobot.events import add_callback, add_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins import ALL_MODULES
+from Mikobot.plugins.helper_funcs.alternate import (
+    edit_ephemeral_or_reply,
+    send_ephemeral,
+)
 from Mikobot.plugins.helper_funcs.chat_status import is_user_admin, sudo_plus
 from Mikobot.plugins.helper_funcs.misc import paginate_modules
 from Mikobot.utils.gate import chain
@@ -382,8 +386,10 @@ async def start(client, message: Message):
 async def extra_command_callback(client, query: CallbackQuery):
     if query.data == "extra_command_handler":
         await query.answer()
-        await query.message.edit_text(
+        await edit_ephemeral_or_reply(
+            query,
             "[Command list](https://telegra.ph/file/8c092f4e9d303f9497c83.jpg)\n\nChoose a category:",
+            client=client,
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
                     [
@@ -421,7 +427,8 @@ async def extra_command_callback(client, query: CallbackQuery):
 async def anime_command_callback(client, query: CallbackQuery):
     if query.data == "anime_command_handler":
         await query.answer()
-        await query.message.edit_text(
+        await edit_ephemeral_or_reply(
+            query,
             "[Anime commands](https://telegra.ph//file/59d93fede8bf12fec1a51.jpg)\n\n"
             "/anime: info on one anime, with buttons for prequels and sequels\n"
             "/character: possible characters matching the query\n"
@@ -438,6 +445,7 @@ async def anime_command_callback(client, query: CallbackQuery):
             "/getgenres: list of available genres\n\n"
             "Group settings:\n"
             "/anisettings: toggle NSFW lock, airing notifications and other group settings",
+            client=client,
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
                     [
@@ -464,7 +472,8 @@ async def anime_command_callback(client, query: CallbackQuery):
 async def genshin_command_callback(client, query: CallbackQuery):
     if query.data == "genshin_command_handler":
         await query.answer()
-        await query.message.edit_text(
+        await edit_ephemeral_or_reply(
+            query,
             "[Genshin commands](https://telegra.ph/file/cd03348a4a357624e70db.jpg)\n\n"
             "/gchar: vision, talents, constellations and lore\n"
             "/gweapon: type, main ATK, substat and passive\n"
@@ -477,6 +486,7 @@ async def genshin_command_callback(client, query: CallbackQuery):
             "/gelement: reactions and what triggers them\n\n"
             "Append `-fr` for French, for example `/gchar albedo-fr`.\n"
             "Data is static game data, so it cannot look up a player account.",
+            client=client,
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
                     [
@@ -504,8 +514,10 @@ async def Miko_about_callback(client, query: CallbackQuery):
             f"\n<b>Anime commands</b>"
             f"\n\nButtons below open help and info about {Mikobot.BOT_NAME}."
         )
-        await query.message.edit_text(
+        await edit_ephemeral_or_reply(
+            query,
             text=message_text,
+            client=client,
             link_preview_options=LinkPreviewOptions(is_disabled=True),
             parse_mode=ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup(
@@ -540,8 +552,10 @@ async def Miko_about_callback(client, query: CallbackQuery):
             f"*{escape_markdown(Mikobot.BOT_NAME)} uses SQL, Telegram and MTProto. It runs on a server and uses several APIs.*"
             f"\n\n*Report bugs in {Mikobot.BOT_NAME} to the support chat.*"
         )
-        await query.message.edit_text(
+        await edit_ephemeral_or_reply(
+            query,
             text=message_text,
+            client=client,
             parse_mode=ParseMode.MARKDOWN,
             link_preview_options=LinkPreviewOptions(is_disabled=True),
             reply_markup=InlineKeyboardMarkup(
@@ -566,8 +580,10 @@ async def Miko_about_callback(client, query: CallbackQuery):
         )
     elif query.data == "Miko_back":
         first_name = query.from_user.first_name if query.from_user else "User"
-        await query.message.edit_text(
+        await edit_ephemeral_or_reply(
+            query,
             _pm_start_text(first_name),
+            client=client,
             reply_markup=InlineKeyboardMarkup(inline_keyboard=_start_btn()),
             parse_mode=ParseMode.MARKDOWN,
             link_preview_options=LinkPreviewOptions(is_disabled=False),
@@ -581,8 +597,10 @@ async def get_help(client, message: Message):
     if chat.type != ChatType.PRIVATE:
         if len(args) >= 1 and any(args[0].lower() == x for x in HELPABLE):
             module = args[0].lower()
-            await message.reply_text(
+            await send_ephemeral(
+                message,
                 f"Message me privately for help with {module.capitalize()}",
+                client=client,
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=[
                         [
@@ -596,8 +614,10 @@ async def get_help(client, message: Message):
                 ),
             )
             return
-        await message.reply_text(
+        await send_ephemeral(
+            message,
             "Choose where to open [help](https://telegra.ph/file/cce9038f6a9b88eb409b5.jpg):",
+            client=client,
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
                     [
@@ -820,8 +840,10 @@ async def help_button(client, query: CallbackQuery):
                 f"*Help for {HELPABLE[module].__mod_name__}*\n"
                 + HELPABLE[module].__help__
             )
-            await query.message.edit_text(
+            await edit_ephemeral_or_reply(
+                query,
                 text=text,
+                client=client,
                 parse_mode=ParseMode.MARKDOWN,
                 link_preview_options=LinkPreviewOptions(is_disabled=True),
                 reply_markup=InlineKeyboardMarkup(
@@ -831,8 +853,10 @@ async def help_button(client, query: CallbackQuery):
 
         elif prev_match:
             curr_page = int(prev_match.group(1))
-            await query.message.edit_text(
+            await edit_ephemeral_or_reply(
+                query,
                 text=_help_strings(),
+                client=client,
                 parse_mode=ParseMode.MARKDOWN,
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=paginate_modules(curr_page - 1, HELPABLE, "help")
@@ -841,8 +865,10 @@ async def help_button(client, query: CallbackQuery):
 
         elif next_match:
             next_page = int(next_match.group(1))
-            await query.message.edit_text(
+            await edit_ephemeral_or_reply(
+                query,
                 text=_help_strings(),
+                client=client,
                 parse_mode=ParseMode.MARKDOWN,
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=paginate_modules(next_page + 1, HELPABLE, "help")
@@ -850,8 +876,10 @@ async def help_button(client, query: CallbackQuery):
             )
 
         elif back_match:
-            await query.message.edit_text(
+            await edit_ephemeral_or_reply(
+                query,
                 text=_help_strings(),
+                client=client,
                 parse_mode=ParseMode.MARKDOWN,
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=paginate_modules(0, HELPABLE, "help")
