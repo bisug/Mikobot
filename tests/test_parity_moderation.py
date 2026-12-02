@@ -68,6 +68,8 @@ async def test_admin_error_off_suppresses_refusal_but_blocks_handler():
 
 
 async def test_admin_error_on_keeps_refusal_and_blocks_handler():
+    from pyrogram.types import EphemeralMessageParameters
+
     called = AsyncMock()
 
     @check_admin(is_user=True)
@@ -82,7 +84,13 @@ async def test_admin_error_on_keeps_refusal_and_blocks_handler():
     ):
         assert await gate.enforce(client, event, handler) is False
 
-    event.reply_text.assert_awaited_once_with("You are not an admin here.")
+    client.send_message.assert_awaited_once()
+    args, kwargs = client.send_message.await_args
+    assert args == (CHAT_ID, "You are not an admin here.")
+    assert isinstance(
+        kwargs["ephemeral_message_parameters"], EphemeralMessageParameters
+    )
+    assert kwargs["ephemeral_message_parameters"].receiver_user_id == event.from_user.id
     called.assert_not_awaited()
 
 

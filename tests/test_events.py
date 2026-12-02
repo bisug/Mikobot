@@ -8,7 +8,7 @@ from Mikobot.utils.gate import chain, requirement
 
 @pytest.fixture(autouse=True)
 def clean_registry():
-    """The registry is global, so every test starts and ends empty."""
+    """The registry is global, so isolate test_events and restore prior handlers."""
     lists = (
         events.registry.messages,
         events.registry.edited_messages,
@@ -17,11 +17,12 @@ def clean_registry():
         events.registry.join_requests,
         events.registry.chat_member_updates,
     )
+    saved = [list(registry) for registry in lists]
     for registry in lists:
         registry.clear()
     yield
-    for registry in lists:
-        registry.clear()
+    for registry, prev in zip(lists, saved, strict=True):
+        registry[:] = prev
 
 
 async def test_a_matching_handler_runs(mock_client, sample_message):
