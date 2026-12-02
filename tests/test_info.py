@@ -1,9 +1,27 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from pyrogram.enums import ChatMemberStatus, ChatType
-from pyrogram.types import Chat, Message, User
+from pyrogram import raw
+from pyrogram.enums import ButtonStyle, ChatMemberStatus, ChatType, UserStatus
+from pyrogram.errors import RPCError
+from pyrogram.types import (
+    Chat,
+    EphemeralMessageParameters,
+    InputRichBlockBlockQuotation,
+    InputRichBlockButtons,
+    InputRichBlockDetails,
+    InputRichBlockDivider,
+    InputRichBlockExpandableBlockQuotation,
+    InputRichBlockFooter,
+    InputRichBlockSectionHeading,
+    InputRichBlockTable,
+    InputRichMessage,
+    Message,
+    User,
+)
 
 from Mikobot.plugins import info
 
@@ -49,36 +67,16 @@ async def test_info_in_private_chat_does_not_call_get_chat_member():
         await info.info(client, message)
 
     client.get_chat_member.assert_not_called()
-    assert message.reply_text.called
-
-
-async def test_info_in_group_calls_get_chat_member():
-    client = AsyncMock()
-    client.get_chat.return_value = _user_chat(None)
-
-    member = MagicMock(status=ChatMemberStatus.ADMINISTRATOR, custom_title="Boss")
-    client.get_chat_member.return_value = member
-
-    message = _info_message(
-        Chat(id=-1001234567890, type=ChatType.SUPERGROUP),
-        ["info", str(USER_ID)],
+    client.send_rich_message.assert_awaited_once()
+    kwargs = client.send_rich_message.call_args.kwargs
+    assert isinstance(kwargs["rich_message"], InputRichMessage)
+    assert isinstance(
+        kwargs["ephemeral_message_parameters"], EphemeralMessageParameters
     )
-
-    with patch("Mikobot.plugins.info.is_approved", return_value=True):
-        await info.info(client, message)
-
-    client.get_chat_member.assert_called_once_with(-1001234567890, USER_ID)
-    sent_text = message.reply_text.call_args[0][0]
-    assert "<b>Admin Title:</b> Boss" in sent_text
-    assert "<b>Approved:</b> This user is approved in this chat." in sent_text
+    assert kwargs["ephemeral_message_parameters"].receiver_user_id == USER_ID
 
 
-async def test_info_rich_user_details_and_bio_quote():
-    from datetime import UTC, datetime
-    from types import SimpleNamespace
-
-    from pyrogram.enums import ButtonStyle, UserStatus
-
+async def test_info_in_group_rich_ephemeral_and_serialization():
     client = AsyncMock()
     chat_obj = _user_chat("Likes <anime> & code")
     chat_obj.dc_id = 5
@@ -91,27 +89,19 @@ async def test_info_rich_user_details_and_bio_quote():
     chat_obj.common_chats = 4
     client.get_chat.return_value = chat_obj
 
-    user_obj = SimpleNamespace(
+    user_obj = User(
         id=USER_ID,
         is_bot=False,
         is_premium=True,
-        is_verified=False,
-        is_scam=False,
-        is_fake=False,
-        is_support=False,
-        is_deleted=False,
         is_restricted=True,
         dc_id=5,
         language_code="en",
         status=UserStatus.OFFLINE,
         last_online_date=datetime(2026, 12, 1, 10, 30, tzinfo=UTC),
-        usernames=[
-            SimpleNamespace(username="testuser"),
-            SimpleNamespace(username="altname"),
-        ],
-        restrictions=[SimpleNamespace(platform="ios", reason="test reason")],
-        verification_status=None,
+        first_name="TestUser",
+        username="testuser",
     )
+    user_obj.restrictions = [SimpleNamespace(platform="ios", reason="test reason")]
     client.get_users.return_value = user_obj
 
     member = MagicMock(
@@ -139,44 +129,83 @@ async def test_info_rich_user_details_and_bio_quote():
     ):
         await info.info(client, message)
 
-    sent_text = message.reply_text.call_args[0][0]
-    kwargs = message.reply_text.call_args[1]
-    assert "<b><u>👤 User Information</u></b>" in sent_text
-    assert (
-        "<b>📝 Bio:</b>\n<blockquote>Likes &lt;anime&gt; &amp; code</blockquote>"
-        in sent_text
+    client.get_chat_member.assert_called_once_with(-1001234567890, USER_ID)
+    client.send_rich_message.assert_awaited_once()
+    kwargs = client.send_rich_message.call_args.kwargs
+    assert kwargs["ephemeral_message_parameters"].receiver_user_id == USER_ID
+
+    rich_msg: InputRichMessage = kwargs["rich_message"]
+    block_types = [type(b) for b in rich_msg.blocks]
+    assert InputRichBlockSectionHeading in block_types
+    assert InputRichBlockTable in block_types
+    assert InputRichBlockDivider in block_types
+    assert InputRichBlockBlockQuotation in block_types
+    assert InputRichBlockDetails in block_types
+    assert InputRichBlockButtons in block_types
+    assert InputRichBlockFooter in block_types
+
+    quote_block = next(
+        b for b in rich_msg.blocks if isinstance(b, InputRichBlockBlockQuotation)
     )
-    assert "<code>DC-5</code>" in sent_text
-    assert "<code>@altname</code>" in sent_text
-    assert "<code>12/07/2000</code>" in sent_text
-    assert '<tg-time unix="' in sent_text
-    assert "<tg-spoiler>[ios] test reason</tg-spoiler>" in sent_text
-    assert "<code>2/3</code>" in sent_text
-    assert "Delete Messages, Pin Messages" in sent_text
-    kb = kwargs["reply_markup"].inline_keyboard[0]
-    assert kb[0].style == ButtonStyle.PRIMARY
-    assert kb[0].url == "https://t.me/testuser"
-    assert kb[1].style == ButtonStyle.SUCCESS
-    assert kb[1].url == "https://t.me/updates_chan"
+    assert quote_block.blocks[0].text == "Likes <anime> & code"
+
+    buttons_block = next(
+        b for b in rich_msg.blocks if isinstance(b, InputRichBlockButtons)
+    )
+    assert buttons_block.buttons[0].copy_text.text == str(USER_ID)
+    assert buttons_block.buttons[1].style == ButtonStyle.PRIMARY
+    assert buttons_block.buttons[1].url == "https://t.me/testuser"
+    assert buttons_block.buttons[2].style == ButtonStyle.SUCCESS
+    assert buttons_block.buttons[2].url == "https://t.me/updates_chan"
+
+    # Verify full Kurigram TL serialization succeeds without type errors.
+    fake_peer_client = AsyncMock()
+    fake_peer_client.resolve_peer = AsyncMock(
+        return_value=raw.types.InputPeerUser(user_id=USER_ID, access_hash=0)
+    )
+    raw_rich = await rich_msg.write(client=fake_peer_client, chat_id=-1001234567890)
+    assert isinstance(raw_rich, raw.types.InputRichMessage)
 
 
-async def test_info_long_bio_uses_expandable_quote_and_channel_details():
-    from types import SimpleNamespace
-
+async def test_info_html_fallback_and_expandable_bio_quote():
     client = AsyncMock()
     long_bio = "Line 1\nLine 2\nLine 3\nLine 4\nLine 5"
-    chat_obj = _user_chat(long_bio)
-    client.get_chat.return_value = chat_obj
+    client.get_chat.return_value = _user_chat(long_bio)
+    client.get_users.return_value = None
+    client.send_rich_message.side_effect = RPCError("RICH_UNSUPPORTED")
+    client.send_message.side_effect = RPCError("EPHEM_UNSUPPORTED")
+
+    member = MagicMock(status=ChatMemberStatus.ADMINISTRATOR, custom_title="Boss")
+    client.get_chat_member.return_value = member
+
+    message = _info_message(
+        Chat(id=-1001234567890, type=ChatType.SUPERGROUP),
+        ["info", str(USER_ID)],
+    )
+
+    with patch("Mikobot.plugins.info.is_approved", return_value=True):
+        await info.info(client, message)
+
+    sent_text = message.reply_text.call_args[0][0]
+    assert "<b>Admin Title:</b> Boss" in sent_text
+    assert "<b>Approved:</b> This user is approved in this chat." in sent_text
+    assert "<blockquote expandable>Line 1\nLine 2" in sent_text
+
+
+async def test_info_expandable_rich_quote_and_channel_details():
+    client = AsyncMock()
+    client.get_chat.return_value = _user_chat("Line 1\nLine 2\nLine 3\nLine 4\nLine 5")
     client.get_users.return_value = None
 
     message = _info_message(Chat(id=USER_ID, type=ChatType.PRIVATE), ["info"])
     with patch("Mikobot.plugins.info.is_approved", return_value=False):
         await info.info(client, message)
 
-    sent_text = message.reply_text.call_args[0][0]
-    assert "<blockquote expandable>Line 1\nLine 2" in sent_text
+    rich_msg = client.send_rich_message.call_args.kwargs["rich_message"]
+    assert any(
+        isinstance(b, InputRichBlockExpandableBlockQuotation) for b in rich_msg.blocks
+    )
 
-    # Channel / Forum info
     channel_obj = SimpleNamespace(
         id=-100555,
         type=ChatType.CHANNEL,
@@ -191,18 +220,18 @@ async def test_info_long_bio_uses_expandable_quote_and_channel_details():
         has_protected_content=True,
         photo=None,
     )
+    client.reset_mock()
     client.get_chat.return_value = channel_obj
     chan_msg = _info_message(
-        Chat(id=USER_ID, type=ChatType.PRIVATE), ["info", "-100555"]
+        Chat(id=-1001234567890, type=ChatType.SUPERGROUP), ["info", "-100555"]
     )
     await info.info(client, chan_msg)
 
-    chan_text = chan_msg.reply_text.call_args[0][0]
-    assert "<b><u>📢 Channel Information</u></b>" in chan_text
-    assert "News &amp; Updates" in chan_text
-    assert "<code>12,500</code>" in chan_text
-    assert "Level <code>4</code> (<code>18</code> boosts)" in chan_text
-    assert (
-        "<b>📝 Description:</b>\n<blockquote>Channel desc &gt; test</blockquote>"
-        in chan_text
+    chan_rich = client.send_rich_message.call_args.kwargs["rich_message"]
+    assert isinstance(chan_rich.blocks[0], InputRichBlockSectionHeading)
+    assert any(isinstance(b, InputRichBlockBlockQuotation) for b in chan_rich.blocks)
+    buttons_block = next(
+        b for b in chan_rich.blocks if isinstance(b, InputRichBlockButtons)
     )
+    assert buttons_block.buttons[1].url == "https://t.me/news_chan"
+    assert buttons_block.buttons[2].url == "https://t.me/news_chat"
