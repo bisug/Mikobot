@@ -1,14 +1,13 @@
-from unittest.mock import AsyncMock, call
-
-from pyrogram.errors import MediaInvalid
+from unittest.mock import AsyncMock
 
 from Mikobot.plugins.search import _send_images
 
 
-async def test_invalid_album_member_does_not_drop_valid_images(monkeypatch):
+async def test_images_use_openverse_thumbnails_in_one_group(monkeypatch):
     results = [
         {
-            "url": f"https://images.example/{index}.jpg",
+            "url": f"https://images.example/original-{index}.jpg",
+            "thumbnail": f"https://api.openverse.example/{index}/thumb/",
             "creator": f"Creator {index}",
             "license": "by",
             "license_url": "https://license.example/",
@@ -24,15 +23,15 @@ async def test_invalid_album_member_does_not_drop_valid_images(monkeypatch):
     message = AsyncMock()
     status = AsyncMock()
     message.reply_text.return_value = status
-    message.reply_media_group.side_effect = MediaInvalid()
-    message.reply_photo.side_effect = [None, MediaInvalid(), None]
 
     await _send_images(message, "Pikachu")
 
-    assert message.reply_photo.await_args_list == [
-        call(photo="https://images.example/0.jpg"),
-        call(photo="https://images.example/1.jpg"),
-        call(photo="https://images.example/2.jpg"),
+    message.reply_media_group.assert_awaited_once()
+    images = message.reply_media_group.await_args.kwargs["media"]
+    assert [image.media for image in images] == [
+        "https://api.openverse.example/0/thumb/",
+        "https://api.openverse.example/1/thumb/",
+        "https://api.openverse.example/2/thumb/",
     ]
+    message.reply_photo.assert_not_awaited()
     status.delete.assert_awaited_once_with()
-    assert "Creator 1" not in message.reply_text.await_args_list[-1].args[0]
