@@ -11,6 +11,7 @@ def clean_registry():
     """The registry is global, so every test starts and ends empty."""
     lists = (
         events.registry.messages,
+        events.registry.edited_messages,
         events.registry.callbacks,
         events.registry.inline_queries,
         events.registry.join_requests,
@@ -228,3 +229,43 @@ async def test_filter_exception_does_not_abort_registry(mock_client, sample_mess
     await events.registry.run(events.registry.messages, mock_client, sample_message)
 
     assert calls == ["normal_command"]
+
+
+async def test_on_edited_message_dispatches_to_edited_bucket(
+    mock_client, sample_message
+):
+    calls = []
+
+    @events.on_edited_message(lambda client, message: True)
+    async def on_edit(client, message):
+        calls.append(message)
+
+    await events.registry.run(
+        events.registry.edited_messages, mock_client, sample_message
+    )
+
+    assert calls == [sample_message]
+
+
+async def test_anime_translator_uses_shared_http_state(monkeypatch):
+    import json
+    from unittest.mock import AsyncMock
+
+    import httpx
+
+    from Mikobot.plugins import anime
+
+    inner = [None, [[[None, None, None, None, None, [["hello"]]]]]]
+    payload = json.dumps([["wrb.fr", "MkEWBc", json.dumps(inner)]])
+    response = httpx.Response(
+        200,
+        text=f")]}}'\n\n{payload}\n",
+        request=httpx.Request("POST", anime.tr.url),
+    )
+    post = AsyncMock(return_value=response)
+    monkeypatch.setattr(anime.state, "post", post)
+
+    translated = await anime.tr.translate("konnichiwa", lang_tgt="en")
+
+    post.assert_awaited_once()
+    assert translated.strip() == "hello"
