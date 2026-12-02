@@ -21,12 +21,8 @@ Back to [README](../README.md).
 Configuration is resolved in this order, first hit wins:
 
 1. Process environment variables.
-2. `.env` in the project root, read by `_load_local_env()`. Existing environment variables are
-   never overwritten.
-3. `variables.py` classes `Config`, `Production` and `Development`, used only when `ENV` is falsy.
-
-`ENV` selects between path 2 and 3. Set `ENV` to any truthy value such as `True` or `1` to use
-environment variables.
+2. `.env` in the project root, read by `_load_local_env()` in `Mikobot/config.py`. Existing
+   environment variables are never overwritten.
 
 ## Required variables
 
@@ -132,7 +128,7 @@ suppress the per-update lines on a very busy bot.
 | --- | --- |
 | `Mikobot/__init__.py` | Everything the runtime needs, plus `ACTIVITY_LOG` |
 | `Mikobot/logger.py` | `LOG_LEVEL`, `LOG_FORMAT` |
-| `variables.py` | The `ENV` disabled path, class attributes read through `Config` |
+| `Mikobot/config.py` | Environment and `.env` configuration, elevated user lists |
 | `Database/sql/__init__.py` | `DATABASE_URL` through `DB_URI` |
 | `app.json` | The Heroku configuration manifest shown during deploy |
 | `Mikobot/__main__.py` and `Mikobot/plugins/alive.py` | `BOT_NAME`, `BOT_USERNAME`, `OWNER_ID`, `SUPPORT_CHAT` |

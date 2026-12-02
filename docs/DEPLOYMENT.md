@@ -345,9 +345,6 @@ docker build -t yaemiko .
 docker run -d --name yaemiko --restart unless-stopped --env-file .env yaemiko
 ```
 
-`ENV` must be `True` inside the container, otherwise the bot reads `variables.py` instead of the
-environment.
-
 ```bash
 docker logs -f yaemiko     # follow the log
 docker restart yaemiko     # apply a config change
@@ -390,7 +387,6 @@ PostgreSQL holds everything, so `DATABASE_URL` is the only database setting in `
 | Module does not appear in `/help` | `__mod_name__` missing, or the file ends in `.txt` | Set `__mod_name__` and rename the file to `.py` |
 | Deploys fine, then restarts repeatedly | Crash loop, usually a database or token problem | Read the deploy log, the first traceback is the cause |
 | `Could not find a version that satisfies the requirement` | Python version mismatch outside Docker | Use Python 3.14, check with `python3 --version` |
-| Bot works locally, fails on the platform | `ENV` not set, so `variables.py` was read | Set `ENV=True` on the service |
 
 Logs never contain your token. `RedactingFormatter` rewrites anything shaped like a bot token to
 `bot<redacted>`, and the `httpx` loggers are pinned to `WARNING` for the same reason.

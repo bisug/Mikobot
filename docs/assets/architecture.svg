@@ -26,7 +26,7 @@
 
   <rect class="accent-blue" x="80" y="100" width="480" height="70"/>
   <text class="head" x="104" y="128">Configuration</text>
-  <text class="sub" x="104" y="150">Environment, .env or variables.py</text>
+  <text class="sub" x="104" y="150">Environment or .env via Mikobot/config.py</text>
 
   <rect class="accent-purple" x="720" y="100" width="480" height="70"/>
   <text class="head" x="744" y="128">Telegram MTProto</text>

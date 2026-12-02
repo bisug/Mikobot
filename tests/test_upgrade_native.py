@@ -36,7 +36,6 @@ print(",".join(sorted(flt.prefixes)))
 """
     env = {
         **os.environ,
-        "ENV": "True",
         "ALLOW_EXCL": "True",
         "API_ID": "1",
         "API_HASH": "x",

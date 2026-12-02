@@ -30,11 +30,6 @@
          "description": "Set this to True to delete command messages from users without the necessary permissions.",
          "value": "True"
       },
-      "ENV": {
-         "description": "Set to a truthy value such as True or 1 to enable environment variables. Leave as is.",
-         "required": true,
-         "value": "True"
-      },
       "EVENT_LOGS": {
          "description": "Channel for event logs. Records important bot-level events; make it public. Example: '-123456'",
          "required": true,

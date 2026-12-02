@@ -41,19 +41,18 @@ shared httpx client, then closes the loop.
 
 ## Core runtime
 
-`Mikobot/__init__.py` performs, in order:
+`Mikobot/config.py` and `Mikobot/__init__.py` perform, in order:
 
 1. `_load_local_env()` reads `.env` from the project root without overwriting real environment
    variables.
 2. `env_bool()` normalises booleans and raises on a value that is neither truthy nor falsy, so a
    typo such as `DEL_CMDS=maybe` fails loudly instead of silently becoming `False`.
-3. Configuration is resolved: environment when `ENV` is truthy, otherwise `variables.py`.
-4. Integer and list variables are validated. An unparsable `OWNER_ID` raises immediately.
-5. `RedactingFormatter` is attached to the root logger. The `httpx` and `httpcore` loggers are set
+3. Integer and list variables are validated. An unparsable `OWNER_ID` raises immediately.
+4. `RedactingFormatter` is attached to the root logger. The `httpx` and `httpcore` loggers are set
    to `WARNING` because their INFO records embed the full Telegram API URL, including the token.
-6. The event loop is built and the Kurigram MTProto client is configured with the `Mikobot.events` registry.
-7. `fetch_bot_info()` supplies `BOT_ID`, `BOT_NAME` and `BOT_USERNAME` from `app.me`.
-8. The Kurigram `Client` is started and the boot message is sent to the support chat.
+5. The event loop is built and the Kurigram MTProto client is configured with the `Mikobot.events` registry.
+6. `fetch_bot_info()` supplies `BOT_ID`, `BOT_NAME` and `BOT_USERNAME` from `app.me`.
+7. The Kurigram `Client` is started and the boot message is sent to the support chat.
 
 ### Elevated users
 

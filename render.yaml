@@ -21,10 +21,6 @@ services:
     maxShutdownDelaySeconds: 120
     autoDeployTrigger: commit
     envVars:
-      # Runtime must be truthy or variables.py is read instead of the environment.
-      - key: ENV
-        value: "True"
-
       # Secrets: Render asks for these when the Blueprint is applied.
       - key: API_ID
         sync: false

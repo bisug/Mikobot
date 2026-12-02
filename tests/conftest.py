@@ -4,7 +4,6 @@ import os
 from unittest.mock import AsyncMock, MagicMock
 
 # Configure dummy test environment variables before importing bot
-os.environ.setdefault("ENV", "True")
 os.environ.setdefault("TOKEN", "0000000000:CIPLACEHOLDERNOTAREALTOKEN")
 os.environ.setdefault("BOT_TOKEN", "0000000000:CIPLACEHOLDERNOTAREALTOKEN")
 os.environ.setdefault("DATABASE_URL", "sqlite:///:memory:")

@@ -118,8 +118,7 @@ PostgreSQL is the only store. MongoDB was retired after every feature moved acro
 
 ### Startup sequence
 
-1. `Mikobot/__init__.py` loads `.env` when present, then reads configuration from the environment
-   when `ENV` is truthy, otherwise from [`variables.py`](variables.py).
+1. `Mikobot/config.py` loads `.env` when present, then reads configuration from the environment.
 2. Logging is configured with token redaction, a stream handler, and an optional rotating file
    handler.
 3. The `asyncio` event loop is created and the Kurigram `Client` is initialized with the
@@ -285,8 +284,7 @@ YaeMiko/
 ├── Procfile                     Heroku worker entry
 ├── pyproject.toml               Project metadata and dependencies
 ├── requirements.txt             Pinned dependencies
-├── uv.lock                      Deterministic dependency lockfile
-└── variables.py                 Fallback configuration for non ENV setups
+└── uv.lock                      Deterministic dependency lockfile
 ```
 
 ---
@@ -313,12 +311,8 @@ of module file names without the `.py` suffix.
 
 ## Configuration
 
-Two configuration paths exist.
-
-**Environment driven.** Set `ENV` to any truthy value and every value is read from the process
-environment or a `.env` file in the project root. This is the Heroku and Docker path.
-
-**File driven.** Leave `ENV` unset and values come from [`variables.py`](variables.py).
+Every value is read by [`Mikobot/config.py`](Mikobot/config.py) from the process environment or a
+`.env` file in the project root.
 
 Full reference with defaults and elevated user ranks:
 [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
@@ -435,7 +429,7 @@ Full variable list with defaults: [docs/CONFIGURATION.md](docs/CONFIGURATION.md)
 1. Create an empty project at [railway.app/new](https://railway.app/new) and deploy from
    `bisug/YaeMiko-V2`. Railway detects the root Dockerfile automatically.
 2. Add a PostgreSQL database. Railway injects `DATABASE_URL`, which the bot already reads.
-3. Add the variables listed in [Before any platform](#before-any-platform), with `ENV=True`.
+3. Add the variables listed in [Before any platform](#before-any-platform).
 4. Deploy and watch for `Mikobot is starting`.
 
 The container filesystem is ephemeral, so `persistence.pickle` resets on every deploy. Attach a
@@ -473,7 +467,7 @@ Runtime.
 
 ```bash
 docker build -t yaemiko .
-docker run --env-file .env -e ENV=True yaemiko
+docker run --env-file .env yaemiko
 ```
 
 ### Local host or VPS
@@ -537,8 +531,8 @@ git diff --check
   anything matching `bot<digits>:<token>` to `bot<redacted>` in every log record.
 - **HTTP logger noise.** The `httpx` and `httpcore` loggers are set to `WARNING` because at `INFO`
   they print the complete Telegram API URL, which contains the bot token in the path.
-- **Config precedence.** With `ENV` set, environment values win over `.env`; without `ENV`,
-  `variables.py` supplies the defaults and also reads the environment.
+- **Config precedence.** Environment variables always win over `.env` values loaded by
+  [`Mikobot/config.py`](Mikobot/config.py).
 - **Connection hygiene.** The SQL engine uses `pool_recycle=1800` and optional `pool_pre_ping`
   (off by default; enable with `DB_PRE_PING=True`) to replace connections dropped by managed
   platforms.

@@ -2,8 +2,6 @@
 # https://github.com/Team-ProjectCodeX
 
 import asyncio
-import json
-import os
 import time
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
@@ -15,6 +13,43 @@ from pyrogram.enums import ParseMode
 from pyrogram.errors import RPCError
 from pyrogram.utils import loops
 
+from Mikobot.config import (  # noqa: F401
+    ACTIVITY_LOG,
+    ALLOW_CHATS,
+    ALLOW_EXCL,
+    API_HASH,
+    API_ID,
+    BAN_STICKER,
+    BL_CHATS,
+    CONFIG_DEMONS,
+    CONFIG_SUDOS,
+    CONFIG_TIGERS,
+    CONFIG_WOLVES,
+    DB_URI,
+    DEL_CMDS,
+    DEMONS,
+    DEV_USERS,
+    DRAGONS,
+    ELEVATED_USERS,
+    EVENT_LOGS,
+    INFOPIC,
+    LOAD,
+    MESSAGE_DUMP,
+    NO_LOAD,
+    OWNER_ID,
+    STRICT_GBAN,
+    SUPPORT_CHAT,
+    SUPPORT_ID,
+    SUPPORT_STAFF,
+    TEMP_DOWNLOAD_DIRECTORY,
+    TIGERS,
+    TOKEN,
+    WOLVES,
+    WORKERS,
+    env_bool,
+    env_int,
+)
+from Mikobot.logger import LOGGER, RedactingFormatter  # noqa: F401
 from Mikobot.utils.parser import install_smart_parser
 from Mikobot.utils.persistence import open_store
 
@@ -43,80 +78,6 @@ async def _safe_resolve_peer(self, peer_id):
 Client.resolve_peer = _safe_resolve_peer
 
 
-def _load_local_env():
-    env_file = Path(__file__).resolve().parent.parent / ".env"
-    try:
-        for line in env_file.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, value = line.split("=", 1)
-            key = key.strip()
-            value = value.strip().strip("\\\"'")
-            if key and key not in os.environ:
-                os.environ[key] = value
-    except FileNotFoundError:
-        pass
-
-
-def env_bool(name, default=False):
-    value = os.environ.get(name)
-    if value is None:
-        return default
-    normalized = value.strip().lower()
-    if normalized in {"1", "true", "yes", "on"}:
-        return True
-    if normalized in {"0", "false", "no", "off"}:
-        return False
-    raise ValueError(f"{name} must be a boolean")
-
-
-def env_int(name, default=None, message=None):
-    """Read an integer from the environment with a message a user can act on.
-
-    os.environ.get(name, None) returns None when unset, and int(None) raises
-    TypeError, which an `except ValueError` around it would never catch. Catch
-    both so a missing or malformed variable reports the same helpful error.
-    """
-    raw = os.environ.get(name)
-    if raw is None or not str(raw).strip():
-        if default is not None:
-            return default
-        raise SystemExit(message or f"Your {name} environment variable is not set.")
-    try:
-        return int(str(raw).strip())
-    except ValueError:
-        raise SystemExit(
-            message or f"Your {name} environment variable is not a valid integer."
-        ) from None
-
-
-def _env_int_or_raw(name):
-    raw = os.environ.get(name, None)
-    if raw and str(raw).strip().lstrip("-").isdigit():
-        return int(str(raw).strip())
-    return raw
-
-
-def _int_set(values, message):
-    try:
-        return {int(x) for x in values}
-    except ValueError:
-        raise Exception(message) from None
-
-
-_load_local_env()
-
-
-def _load_elevated_users():
-    path = Path(__file__).resolve().parent / "elevated_users.json"
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except OSError, ValueError:
-        LOGGER.exception("Unable to load elevated users from %s", path)
-        return {}
-
-
 StartTime = time.time()
 
 
@@ -132,134 +93,8 @@ def _create_event_loop():
 
 
 loop = _create_event_loop()
-WORKERS = env_int("WORKERS", min(8, (os.cpu_count() or 4) * 2))
 executor = ThreadPoolExecutor(max_workers=WORKERS, thread_name_prefix="AsyncioWorker")
 loop.set_default_executor(executor)
-
-# The single shared logger lives in Mikobot.logger; re-exported here so the
-# existing ``from Mikobot import LOGGER`` imports keep working.
-from Mikobot.logger import LOGGER, RedactingFormatter  # noqa: E402, F401
-
-ENV = env_bool("ENV")
-
-if ENV:
-    API_ID = env_int(
-        "API_ID", message="Your API_ID env variable is not a valid integer."
-    )
-    API_HASH = os.environ.get("API_HASH", None)
-    ALLOW_CHATS = env_bool("ALLOW_CHATS", default=True)
-    ALLOW_EXCL = env_bool("ALLOW_EXCL")
-    DB_URI = os.environ.get("DATABASE_URL")
-    DEL_CMDS = env_bool("DEL_CMDS")
-    BAN_STICKER = os.environ.get("BAN_STICKER", "")
-    EVENT_LOGS = _env_int_or_raw("EVENT_LOGS")
-    INFOPIC = env_bool("INFOPIC", True)
-    MESSAGE_DUMP = _env_int_or_raw("MESSAGE_DUMP")
-    LOAD = os.environ.get("LOAD", "").split()
-    NO_LOAD = os.environ.get("NO_LOAD", "").split()
-    STRICT_GBAN = env_bool("STRICT_GBAN", True)
-    ACTIVITY_LOG = env_bool("ACTIVITY_LOG", True)
-    SUPPORT_ID = env_int("SUPPORT_ID", -100)  # Support group id
-    SUPPORT_CHAT = os.environ.get("SUPPORT_CHAT", "Ecstasy_Realm")
-    TEMP_DOWNLOAD_DIRECTORY = os.environ.get("TEMP_DOWNLOAD_DIRECTORY", "./")
-    TOKEN = os.environ.get("TOKEN", None)
-
-    OWNER_ID = env_int(
-        "OWNER_ID", message="Your OWNER_ID env variable is not a valid integer."
-    )
-
-    BL_CHATS = _int_set(
-        os.environ.get("BL_CHATS", "").split(),
-        "Your blacklisted chats list does not contain valid integers.",
-    )
-    DRAGONS = _int_set(
-        os.environ.get("DRAGONS", "").split(),
-        "Your sudo or dev users list does not contain valid integers.",
-    )
-    DEV_USERS = _int_set(
-        os.environ.get("DEV_USERS", "").split(),
-        "Your sudo or dev users list does not contain valid integers.",
-    )
-    DEMONS = _int_set(
-        os.environ.get("DEMONS", "").split(),
-        "Your support users list does not contain valid integers.",
-    )
-    TIGERS = _int_set(
-        os.environ.get("TIGERS", "").split(),
-        "Your tiger users list does not contain valid integers.",
-    )
-    WOLVES = _int_set(
-        os.environ.get("WOLVES", "").split(),
-        "Your whitelisted users list does not contain valid integers.",
-    )
-else:
-    from variables import Development as Config
-
-    API_ID = Config.API_ID
-    API_HASH = Config.API_HASH
-    ALLOW_CHATS = Config.ALLOW_CHATS
-    ALLOW_EXCL = Config.ALLOW_EXCL
-    DB_URI = Config.DATABASE_URL
-    BAN_STICKER = Config.BAN_STICKER
-    MESSAGE_DUMP = Config.MESSAGE_DUMP
-    SUPPORT_ID = Config.SUPPORT_ID
-    DEL_CMDS = Config.DEL_CMDS
-    EVENT_LOGS = Config.EVENT_LOGS
-    INFOPIC = Config.INFOPIC
-    LOAD = Config.LOAD
-    NO_LOAD = Config.NO_LOAD
-    STRICT_GBAN = Config.STRICT_GBAN
-    ACTIVITY_LOG = env_bool("ACTIVITY_LOG", True)
-    SUPPORT_CHAT = Config.SUPPORT_CHAT
-    TEMP_DOWNLOAD_DIRECTORY = Config.TEMP_DOWNLOAD_DIRECTORY
-    TOKEN = Config.TOKEN
-
-    try:
-        OWNER_ID = int(Config.OWNER_ID)
-    except ValueError:
-        raise Exception("Your OWNER_ID variable is not a valid integer.") from None
-
-    BL_CHATS = _int_set(
-        Config.BL_CHATS or [],
-        "Your blacklisted chats list does not contain valid integers.",
-    )
-    DRAGONS = _int_set(
-        Config.DRAGONS or [],
-        "Your sudo or dev users list does not contain valid integers.",
-    )
-    DEV_USERS = _int_set(
-        Config.DEV_USERS or [],
-        "Your sudo or dev users list does not contain valid integers.",
-    )
-    DEMONS = _int_set(
-        Config.DEMONS or [],
-        "Your support users list does not contain valid integers.",
-    )
-    TIGERS = _int_set(
-        Config.TIGERS or [],
-        "Your tiger users list does not contain valid integers.",
-    )
-    WOLVES = _int_set(
-        Config.WOLVES or [],
-        "Your whitelisted users list does not contain valid integers.",
-    )
-
-ELEVATED_USERS = _load_elevated_users()
-DRAGONS.update(int(user_id) for user_id in ELEVATED_USERS.get("sudos", []))
-DEMONS.update(int(user_id) for user_id in ELEVATED_USERS.get("supports", []))
-WOLVES.update(int(user_id) for user_id in ELEVATED_USERS.get("whitelists", []))
-TIGERS.update(int(user_id) for user_id in ELEVATED_USERS.get("tigers", []))
-DRAGONS.add(OWNER_ID)
-DEV_USERS.add(OWNER_ID)
-
-# Baseline copies of the resolved tiers. These must be taken after the elevated
-# users are merged and the owner is added, otherwise apply_elevated_users rebuilds
-# the runtime lists from a baseline that is missing the owner and every promoted
-# user, silently dropping them on the next promotion.
-CONFIG_SUDOS = set(DRAGONS)
-CONFIG_DEMONS = set(DEMONS)
-CONFIG_WOLVES = set(WOLVES)
-CONFIG_TIGERS = set(TIGERS)
 
 # The kurigram client is the only Telegram client: it speaks MTProto, so the
 # bot has no Bot API dependency. Outbound HTTP uses the shared client in
@@ -360,12 +195,3 @@ app = Client(
     workers=WORKERS,
 )
 install_smart_parser(app)
-
-SUPPORT_STAFF = (
-    [int(OWNER_ID)] + list(DRAGONS) + list(WOLVES) + list(DEMONS) + list(DEV_USERS)
-)
-DRAGONS = list(DRAGONS) + list(DEV_USERS)
-DEV_USERS = list(DEV_USERS)
-WOLVES = list(WOLVES)
-DEMONS = list(DEMONS)
-TIGERS = list(TIGERS)
