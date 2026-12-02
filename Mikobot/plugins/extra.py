@@ -5,16 +5,26 @@ from pyrogram import filters
 from pyrogram.enums import ButtonStyle
 from pyrogram.types import (
     CallbackQuery,
+    CopyTextButton,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     LinkPreviewOptions,
     Message,
+    RichMessageButton,
+    RichTextCode,
+    RichTextUrl,
 )
 
 from Mikobot import store, user_data
 from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
+from Mikobot.plugins.helper_funcs.alternate import (
+    send_ephemeral,
+    send_ephemeral_photo,
+    send_ephemeral_rich,
+)
 from Mikobot.plugins.helper_funcs.chat_status import check_admin
+from Mikobot.utils.rich import build_rich_card
 
 UPTIME = time()  # Baseline for the uptime readout in /pyroping
 
@@ -22,16 +32,37 @@ UPTIME = time()  # Baseline for the uptime readout in /pyroping
 @on_message(filters.command("id"), chained=True)
 async def _id(client, message: Message):
     chat = message.chat
-    your_id = message.from_user.id
-    mention_user = message.from_user.mention
+    from_user = message.from_user
+    your_id = from_user.id if from_user else chat.id
+    mention_user = from_user.mention if from_user else (chat.title or str(chat.id))
     message_id = message.id
     reply = message.reply_to_message
 
     text = f"Message ID: [{message_id}]({message.link})\n"
     text += f"User: [{mention_user}](tg://user?id={your_id}) `{your_id}`\n"
 
-    if not message.command:
-        message.command = message.text.split()
+    rows: list[tuple[str, object]] = [
+        ("Message ID", RichTextCode(str(message_id))),
+        (
+            "Your User",
+            RichTextUrl(
+                f"{from_user.first_name if from_user else mention_user} ({your_id})",
+                url=f"tg://user?id={your_id}",
+            ),
+        ),
+    ]
+    buttons: list[RichMessageButton] = [
+        RichMessageButton(
+            text="📋 Copy My ID",
+            copy_text=CopyTextButton(text=str(your_id)),
+            style=ButtonStyle.DEFAULT,
+        ),
+        RichMessageButton(
+            text="📋 Copy Chat ID",
+            copy_text=CopyTextButton(text=str(chat.id)),
+            style=ButtonStyle.PRIMARY,
+        ),
+    ]
 
     if not message.command:
         message.command = message.text.split()
@@ -39,14 +70,44 @@ async def _id(client, message: Message):
     if len(message.command) == 2:
         try:
             split = message.text.split(None, 1)[1].strip()
-            user_id = (await client.get_users(split)).id
-            user_mention = (await client.get_users(split)).mention
-            text += f"User: [{user_mention}](tg://user?id={user_id}) `{user_id}`\n"
-
+            target_user = await client.get_users(split)
+            text += (
+                f"User: [{target_user.mention}](tg://user?id={target_user.id}) "
+                f"`{target_user.id}`\n"
+            )
+            rows.append(
+                (
+                    "Target User",
+                    RichTextUrl(
+                        f"{target_user.first_name or target_user.id} ({target_user.id})",
+                        url=f"tg://user?id={target_user.id}",
+                    ),
+                )
+            )
+            buttons.append(
+                RichMessageButton(
+                    text="📋 Copy User ID",
+                    copy_text=CopyTextButton(text=str(target_user.id)),
+                    style=ButtonStyle.SUCCESS,
+                )
+            )
         except Exception:
-            return await message.reply_text("That user does not exist.")
+            await send_ephemeral(message, "That user does not exist.", client=client)
+            return
 
-    text += f"Chat ID: [{chat.id}](https://t.me/{chat.username})\n\n"
+    if chat.username:
+        text += f"Chat ID: [{chat.id}](https://t.me/{chat.username})\n\n"
+        rows.append(
+            (
+                "Chat",
+                RichTextUrl(
+                    f"{chat.title or chat.id}", url=f"https://t.me/{chat.username}"
+                ),
+            )
+        )
+    else:
+        text += f"Chat ID: `{chat.id}`\n\n"
+        rows.append(("Chat ID", RichTextCode(str(chat.id))))
 
     forward_chat = None
     if getattr(message, "forward_origin", None):
@@ -57,6 +118,8 @@ async def _id(client, message: Message):
     if not getattr(reply, "empty", True) and not forward_chat and not reply.sender_chat:
         text += f"Replied message ID: [{message.reply_to_message.id}]({reply.link})\n"
         text += f"Replied user ID: [{reply.from_user.id}](tg://user?id={reply.from_user.id})\n\n"
+        rows.append(("Replied Msg ID", RichTextCode(str(reply.id))))
+        rows.append(("Replied User ID", RichTextCode(str(reply.from_user.id))))
 
     reply_forward_chat = None
     if reply and getattr(reply, "forward_origin", None):
@@ -66,16 +129,30 @@ async def _id(client, message: Message):
 
     if reply_forward_chat:
         text += f"Forwarded channel {reply_forward_chat.title} has ID `{reply_forward_chat.id}`\n\n"
+        rows.append(
+            (
+                f"Forwarded ({reply_forward_chat.title})",
+                RichTextCode(str(reply_forward_chat.id)),
+            )
+        )
 
     if reply and reply.sender_chat:
         text += f"ID of the replied chat or channel: `{reply.sender_chat.id}`"
+        rows.append(("Replied Chat ID", RichTextCode(str(reply.sender_chat.id))))
 
-    sticker_id = (
-        "CAACAgIAAx0EdppwYAABAgotZg5rBL4P05Xjmy80p7DdNdneDmUAAnccAALIWZhJPyYLf3FzPHs0BA"
+    rich_card = build_rich_card(
+        "🆔 Telegram Identifiers",
+        rows=rows,
+        buttons=buttons,
     )
-    await message.reply_sticker(sticker=sticker_id)
-    await message.reply_text(
-        text, link_preview_options=LinkPreviewOptions(is_disabled=True)
+    if await send_ephemeral_rich(message, rich_card, client=client, allow_private=True):
+        return
+
+    await send_ephemeral(
+        message,
+        text,
+        client=client,
+        link_preview_options=LinkPreviewOptions(is_disabled=True),
     )
 
 
@@ -125,19 +202,26 @@ async def close_callback(client, query: CallbackQuery):
 
 @on_message(filters.command("pyroping"), chained=True)
 async def ping(client, m: Message):
-    LOGGER.info(f"{m.from_user.id} used ping cmd in {m.chat.id}")
+    uid = m.from_user.id if m.from_user else m.chat.id
+    LOGGER.info(f"{uid} used ping cmd in {m.chat.id}")
     start = time()
-    replymsg = await m.reply_text(text="Pinging...")
+    replymsg = await send_ephemeral(m, "Pinging...", client=client)
     delta_ping = time() - start
 
     up = strftime("%Hh %Mm %Ss", gmtime(time() - UPTIME))
     image_url = "https://telegra.ph/file/e1049f371bbec3f006f3a.jpg"
 
-    await replymsg.reply_photo(
+    await send_ephemeral_photo(
+        m,
         photo=image_url,
         caption=f"<b>Pyro-Pong!</b>\n{delta_ping * 1000:.3f} ms\n\nUptime: <code>{up}</code>",
+        client=client,
     )
-    await replymsg.delete()
+    try:
+        if hasattr(replymsg, "delete"):
+            await replymsg.delete()
+    except Exception:
+        pass
 
 
 __help__ = """

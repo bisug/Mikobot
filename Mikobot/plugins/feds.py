@@ -18,9 +18,13 @@ from pyrogram.enums import (
 from pyrogram.errors import RPCError
 from pyrogram.types import (
     CallbackQuery,
+    CopyTextButton,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
+    RichMessageButton,
+    RichTextCode,
+    RichTextUrl,
 )
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -37,7 +41,11 @@ from Mikobot import (
 from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.disable import disableable
-from Mikobot.plugins.helper_funcs.alternate import send_message
+from Mikobot.plugins.helper_funcs.alternate import (
+    send_ephemeral,
+    send_ephemeral_rich,
+    send_message,
+)
 from Mikobot.plugins.helper_funcs.chat_status import check_admin, is_user_admin
 from Mikobot.plugins.helper_funcs.extraction import (
     extract_unt_fedban,
@@ -47,6 +55,7 @@ from Mikobot.plugins.helper_funcs.extraction import (
 from Mikobot.plugins.helper_funcs.string_handling import markdown_parser
 from Mikobot.utils.consts import ChatID
 from Mikobot.utils.parser import mention_html, mention_markdown
+from Mikobot.utils.rich import build_rich_card
 
 _FED_ERRORS = {
     "USER_ADMIN_INVALID",
@@ -665,7 +674,34 @@ async def fed_info(client, message: Message):
         len(getfchat),
     )
 
-    await message.reply_text(text, parse_mode=ParseMode.HTML)
+    rich_card = build_rich_card(
+        "🏛️ Federation Information",
+        rows=[
+            ("Fed ID", RichTextCode(str(fed_id))),
+            ("Name", str(info["fname"])),
+            ("Creator", RichTextUrl(owner_name, url=f"tg://user?id={owner.id}")),
+            ("Admins", RichTextCode(str(TotalAdminFed))),
+            ("Banned Users", RichTextCode(str(len(getfban)))),
+            ("Connected Groups", RichTextCode(str(len(getfchat)))),
+        ],
+        buttons=[
+            RichMessageButton(
+                text="📋 Copy Fed ID",
+                copy_text=CopyTextButton(text=str(fed_id)),
+                style=ButtonStyle.PRIMARY,
+            )
+        ],
+    )
+    if await send_ephemeral_rich(message, rich_card, client=client, allow_private=True):
+        return
+
+    await send_ephemeral(
+        message,
+        text,
+        client=client,
+        allow_private=True,
+        parse_mode=ParseMode.HTML,
+    )
 
 
 @on_message(filters.command("fedadmins"), chained=True)

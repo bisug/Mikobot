@@ -21,7 +21,6 @@ from pyrogram.enums import (
 from pyrogram.errors import RPCError
 from pyrogram.types import (
     CopyTextButton,
-    EphemeralMessageParameters,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     InputMediaPhoto,
@@ -40,7 +39,6 @@ from pyrogram.types import (
     InputRichMessage,
     LinkPreviewOptions,
     Message,
-    ReplyParameters,
     RichBlockCaption,
     RichBlockTableCell,
     RichMessageButton,
@@ -69,10 +67,18 @@ from Mikobot import (
     WOLVES,
 )
 from Mikobot.events import on_message
+from Mikobot.plugins.helper_funcs.alternate import (
+    send_ephemeral,
+    send_ephemeral_photo,
+    send_ephemeral_rich,
+)
 from Mikobot.plugins.helper_funcs.chat_status import support_plus
 from Mikobot.plugins.users import get_user_id
 from Mikobot.utils.consts import ChatID
+from Mikobot.utils.ephemeral import opt_bool as _opt_bool
+from Mikobot.utils.ephemeral import opt_int as _opt_int
 from Mikobot.utils.parser import mention_html
+from Mikobot.utils.rich import build_rich_card
 
 _UNAVAILABLE_TEXT = "Unable to get information for this user, channel, or group."
 
@@ -120,16 +126,6 @@ _PRIVILEGE_LABELS = (
 def _opt_str(obj, attr: str) -> str | None:
     val = getattr(obj, attr, None)
     return val if isinstance(val, str) and val else None
-
-
-def _opt_int(obj, attr: str) -> int | None:
-    val = getattr(obj, attr, None)
-    return val if isinstance(val, int) and not isinstance(val, bool) else None
-
-
-def _opt_bool(obj, attr: str) -> bool | None:
-    val = getattr(obj, attr, None)
-    return val if isinstance(val, bool) else None
 
 
 def _opt_dt(obj, attr: str) -> datetime | None:
@@ -1283,24 +1279,6 @@ def _build_inline_markup(chat_obj, user_obj) -> InlineKeyboardMarkup | None:
     return InlineKeyboardMarkup([row]) if row else None
 
 
-def _ephemeral_params_for(message: Message) -> EphemeralMessageParameters | None:
-    from_user = getattr(message, "from_user", None)
-    uid = _opt_int(from_user, "id")
-    if uid is None or uid == ChatID.FAKE_CHANNEL or _opt_bool(from_user, "is_bot"):
-        return None
-    return EphemeralMessageParameters(receiver_user_id=uid)
-
-
-def _reply_params_for(message: Message) -> ReplyParameters | None:
-    ephem_id = _opt_int(message, "ephemeral_message_id")
-    if ephem_id is not None:
-        return ReplyParameters(ephemeral_message_id=ephem_id)
-    msg_id = _opt_int(message, "id")
-    if msg_id is not None:
-        return ReplyParameters(message_id=msg_id)
-    return None
-
-
 def _finalize_rich_message(
     blocks: list, buttons: list[RichMessageButton]
 ) -> InputRichMessage:
@@ -1327,27 +1305,13 @@ def _finalize_rich_message(
 async def info(client, message: Message):
     chat = message.chat
     args = message.command[1:] if len(message.command) > 1 else []
-    ephemeral_params = _ephemeral_params_for(message)
-    reply_params = _reply_params_for(message)
-    thread_id = _opt_int(message, "message_thread_id")
 
     async def send_ephemeral_notice(text: str) -> None:
-        if hasattr(client, "send_message"):
-            try:
-                await client.send_message(
-                    chat.id,
-                    text,
-                    parse_mode=ParseMode.HTML,
-                    ephemeral_message_parameters=ephemeral_params,
-                    reply_parameters=reply_params,
-                    message_thread_id=thread_id,
-                    link_preview_options=LinkPreviewOptions(is_disabled=True),
-                )
-                return
-            except RPCError, TypeError, Exception:
-                pass
-        await message.reply_text(
+        await send_ephemeral(
+            message,
             text,
+            client=client,
+            allow_private=True,
             parse_mode=ParseMode.HTML,
             link_preview_options=LinkPreviewOptions(is_disabled=True),
         )
@@ -1397,25 +1361,11 @@ async def info(client, message: Message):
     photo = getattr(chat_obj, "photo", None)
 
     async def _try_send_rich(photo_path: str | None) -> bool:
-        if not hasattr(client, "send_rich_message"):
-            return False
         rich_msg = _finalize_rich_message(build_blocks(photo_path), rich_buttons)
-        attempts = [ephemeral_params]
-        if ephemeral_params is not None:
-            attempts.append(None)
-        for ephem in attempts:
-            try:
-                await client.send_rich_message(
-                    chat.id,
-                    rich_message=rich_msg,
-                    ephemeral_message_parameters=ephem,
-                    reply_parameters=reply_params,
-                    message_thread_id=thread_id,
-                )
-                return True
-            except RPCError, Exception:
-                continue
-        return False
+        sent = await send_ephemeral_rich(
+            message, rich_msg, client=client, allow_private=True
+        )
+        return sent is not None
 
     if INFOPIC and photo:
         try:
@@ -1425,9 +1375,12 @@ async def info(client, message: Message):
                 if await _try_send_rich(photo_path):
                     return
                 if _plain_len(head) <= 1024:
-                    await message.reply_photo(
+                    await send_ephemeral_photo(
+                        message,
                         photo=photo_path,
                         caption=head,
+                        client=client,
+                        allow_private=True,
                         parse_mode=ParseMode.HTML,
                         reply_markup=_build_inline_markup(chat_obj, user_obj),
                     )
@@ -1440,28 +1393,15 @@ async def info(client, message: Message):
 
     inline_markup = _build_inline_markup(chat_obj, user_obj)
     try:
-        if hasattr(client, "send_message") and ephemeral_params is not None:
-            try:
-                await client.send_message(
-                    chat.id,
-                    head,
-                    parse_mode=ParseMode.HTML,
-                    ephemeral_message_parameters=ephemeral_params,
-                    reply_parameters=reply_params,
-                    message_thread_id=thread_id,
-                    reply_markup=inline_markup,
-                    link_preview_options=LinkPreviewOptions(is_disabled=True),
-                )
-                return
-            except RPCError, TypeError, Exception:
-                pass
-        kwargs = {
-            "parse_mode": ParseMode.HTML,
-            "link_preview_options": LinkPreviewOptions(is_disabled=True),
-        }
-        if inline_markup is not None:
-            kwargs["reply_markup"] = inline_markup
-        await message.reply_text(head, **kwargs)
+        await send_ephemeral(
+            message,
+            head,
+            client=client,
+            allow_private=True,
+            parse_mode=ParseMode.HTML,
+            reply_markup=inline_markup,
+            link_preview_options=LinkPreviewOptions(is_disabled=True),
+        )
     except RPCError:
         await message.reply_text(escape(head), parse_mode=ParseMode.HTML)
 
@@ -1471,10 +1411,29 @@ async def info(client, message: Message):
 async def stats(client, message: Message):
     from Mikobot.__main__ import STATS
 
-    stats_text = f"<b>{escape(BOT_NAME)}'s Statistics:</b>\n\n" + "\n".join(
-        [mod.__stats__() for mod in STATS]
-    )
+    raw_stats = [mod.__stats__() for mod in STATS]
+    stats_text = f"<b>{escape(BOT_NAME)}'s Statistics:</b>\n\n" + "\n".join(raw_stats)
     result = re.sub(r"(\d+)", r"<code>\1</code>", stats_text)
+
+    metric_items = [
+        line.lstrip("• ").strip()
+        for entry in raw_stats
+        for line in entry.splitlines()
+        if line.strip()
+    ]
+    rich_card = build_rich_card(
+        f"📊 {BOT_NAME} Statistics",
+        details=[("📈 Module Metrics", metric_items, True)],
+        buttons=[
+            RichMessageButton(
+                text="Infamous Hydra",
+                url="https://t.me/Infamous_Hydra",
+                style=ButtonStyle.PRIMARY,
+            )
+        ],
+    )
+    if await send_ephemeral_rich(message, rich_card, client=client, allow_private=True):
+        return
 
     keyboard = [
         [
@@ -1488,9 +1447,11 @@ async def stats(client, message: Message):
 
     reply_markup = InlineKeyboardMarkup(inline_keyboard=keyboard)
 
-    await message.reply_photo(
+    await send_ephemeral_photo(
+        message,
         photo=str(choice(ALIVE_IMG)),
         caption=result,
+        client=client,
         parse_mode=ParseMode.HTML,
         reply_markup=reply_markup,
     )
