@@ -182,7 +182,7 @@ def start() -> scoped_session:
             # Without it every session shows up as an anonymous client in
             # pg_stat_activity, which is the wrong place to look when a query
             # is holding a lock.
-            "application_name": "yaemiko",
+            "application_name": "mikobot",
             "options": (
                 f"-c statement_timeout={statement_timeout}"
                 f" -c lock_timeout={lock_timeout}"

@@ -150,15 +150,15 @@ jobs:
           file: Dockerfile
           push: false
           load: true
-          tags: yaemiko:ci
+          tags: mikobot:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max,ignore-error=true
       - name: Verify image
         run: |
-          cmd=$(docker image inspect yaemiko:ci --format '{{json .Config.Cmd}}')
+          cmd=$(docker image inspect mikobot:ci --format '{{json .Config.Cmd}}')
           echo "CMD: $cmd"
           if [ "$cmd" != '["python","-m","Mikobot"]' ]; then
             echo "::error::unexpected image CMD: $cmd"
             exit 1
           fi
-          docker run --rm yaemiko:ci sh -c 'ffmpeg -version >/dev/null && python -c "from pyrogram import Client; import sqlalchemy, psycopg, httpx, cachetools, pyrate_limiter; print(\"core dependencies present\")"'
+          docker run --rm mikobot:ci sh -c 'ffmpeg -version >/dev/null && python -c "from pyrogram import Client; import sqlalchemy, psycopg, httpx, cachetools, pyrate_limiter; print(\"core dependencies present\")"'

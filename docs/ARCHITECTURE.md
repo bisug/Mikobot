@@ -1,7 +1,7 @@
 # Architecture
 
 <p align="center">
-  <a href="../README.md"><img alt="YaeMiko wordmark" src="assets/wordmark-dark.svg" width="420"></a>
+  <a href="../README.md"><img alt="Mikobot wordmark" src="assets/wordmark-dark.svg" width="420"></a>
 </p>
 
 Back to [README](../README.md).
@@ -79,7 +79,7 @@ app = Client(
 )
 ```
 
-The Kurigram MTProto client is the sole Telegram runtime in YaeMiko. `Mikobot/events.py` provides the
+The Kurigram MTProto client is the sole Telegram runtime in Mikobot. `Mikobot/events.py` provides the
 unified `Mikobot.events` registry (`@on_message`, `@on_callback`, `@on_inline_query`,
 `@on_chat_join_request`, `@on_chat_member_updated`). Rather than relying on separate dispatchers,
 one handler per update type walks the registry in registration order, running permission checks

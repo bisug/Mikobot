@@ -1,7 +1,7 @@
 # Database architecture
 
 <p align="center">
-  <a href="../README.md"><img alt="YaeMiko wordmark" src="assets/wordmark-dark.svg" width="420"></a>
+  <a href="../README.md"><img alt="Mikobot wordmark" src="assets/wordmark-dark.svg" width="420"></a>
 </p>
 
 Back to [README](../README.md).
@@ -65,7 +65,7 @@ flowchart TD
 | `idle_in_transaction_session_timeout` | `DB_IDLE_IN_TRANSACTION_MS` | `30000` ms |
 | `connect_timeout` | `DB_CONNECT_TIMEOUT` | `10` seconds |
 | `keepalives` | hard coded | on, 30s idle, 10s interval, 3 probes |
-| `application_name` | hard coded | `yaemiko` |
+| `application_name` | hard coded | `mikobot` |
 
 `pool_pre_ping` costs a round trip on every checkout and the message handlers check
 out several times per update, which is why it is off by default; `pool_recycle` already

@@ -1,7 +1,7 @@
 # Configuration
 
 <p align="center">
-  <a href="../README.md"><img alt="YaeMiko wordmark" src="assets/wordmark-dark.svg" width="420"></a>
+  <a href="../README.md"><img alt="Mikobot wordmark" src="assets/wordmark-dark.svg" width="420"></a>
 </p>
 
 Back to [README](../README.md).

@@ -1,9 +1,9 @@
 {
-   "name": "yAE-mIKO",
+   "name": "Mikobot",
    "description": "A versatile Telegram Group Management Bot running on pure Kurigram MTProto runtime.",
    "logo": "https://telegra.ph/file/4d370b478d90d98709398.jpg",
    "keywords": ["telegram", "modular", "group", "management", "Miko"],
-   "repository": "https://github.com/bisug/YaeMiko-V2",
+   "repository": "https://github.com/bisug/Mikobot",
    "stack": "heroku-26",
    "buildpacks": [
       { "url": "https://github.com/heroku/heroku-buildpack-activestorage-preview" },

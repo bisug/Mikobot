@@ -1,4 +1,4 @@
-# https://github.com/bisug/YaeMiko-V2
+# https://github.com/bisug/Mikobot
 # https://github.com/Team-ProjectCodeX
 
 import asyncio

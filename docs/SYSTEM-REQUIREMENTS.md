@@ -1,7 +1,7 @@
 # System requirements
 
 <p align="center">
-  <a href="../README.md"><img alt="YaeMiko wordmark" src="assets/wordmark-dark.svg" width="420"></a>
+  <a href="../README.md"><img alt="Mikobot wordmark" src="assets/wordmark-dark.svg" width="420"></a>
 </p>
 
 Back to [README](../README.md).
@@ -128,7 +128,7 @@ The [Dockerfile](../Dockerfile) already installs both in the runtime stage.
 
 ## Network and bandwidth
 
-YaeMiko makes only outbound connections. No inbound port has to be open.
+Mikobot makes only outbound connections. No inbound port has to be open.
 
 | Item | Direction | Volume |
 | --- | --- | --- |
@@ -183,9 +183,9 @@ watch -n 2 "ps -o pid,rss,%cpu,etime -C python"
 grep VmHWM /proc/$(pgrep -f "python -m Mikobot" | head -1)/status
 
 # Disk used by the checkout, the virtual environment and the pickle
-du -sh /path/to/YaeMiko
-du -sh /path/to/YaeMiko/.venv
-ls -lh /path/to/YaeMiko/persistence.pickle
+du -sh /path/to/Mikobot
+du -sh /path/to/Mikobot/.venv
+ls -lh /path/to/Mikobot/persistence.pickle
 ```
 
 `VmHWM` is the high water mark, which is the number that matters when sizing. `RSS` is the current

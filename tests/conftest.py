@@ -26,7 +26,7 @@ def mock_client():
     client = AsyncMock()
     client.me = MagicMock()
     client.me.id = 123456789
-    client.me.username = "YaeMikoTestBot"
+    client.me.username = "MikobotTestBot"
     return client
 
 

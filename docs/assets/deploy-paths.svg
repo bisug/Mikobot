@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-label="YaeMiko deployment paths">
-  <title>YaeMiko deployment paths</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-label="Mikobot deployment paths">
+  <title>Mikobot deployment paths</title>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 0 L 10 5 L 0 10 z" fill="#8b949e"/>
@@ -25,7 +25,7 @@
 
   <rect class="panel" x="440" y="100" width="400" height="86"/>
   <text class="head" x="640" y="132" text-anchor="middle">Source repository</text>
-  <text class="sub" x="640" y="154" text-anchor="middle">bisug/YaeMiko-V2, branch main</text>
+  <text class="sub" x="640" y="154" text-anchor="middle">bisug/Mikobot, branch main</text>
   <text class="sub" x="640" y="172" text-anchor="middle">Dockerfile is the single build definition</text>
 
   <path class="edge" d="M 540 186 L 170 250"/>
@@ -70,7 +70,7 @@
 
   <rect class="red" x="480" y="540" width="420" height="120"/>
   <text class="head" x="504" y="572">Required inputs, identical everywhere</text>
-  <text class="sub" x="504" y="596">ENV=True, API_ID, API_HASH, TOKEN, OWNER_ID</text>
+  <text class="sub" x="504" y="596">API_ID, API_HASH, TOKEN, OWNER_ID</text>
   <text class="sub" x="504" y="618">DATABASE_URL</text>
   <text class="sub" x="504" y="640">EVENT_LOGS, MESSAGE_DUMP, SUPPORT_CHAT, SUPPORT_ID</text>
 

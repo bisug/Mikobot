@@ -1,7 +1,7 @@
 # Deployment
 
 <p align="center">
-  <a href="../README.md"><img alt="YaeMiko wordmark" src="assets/wordmark-dark.svg" width="420"></a>
+  <a href="../README.md"><img alt="Mikobot wordmark" src="assets/wordmark-dark.svg" width="420"></a>
 </p>
 
 Back to [README](../README.md).
@@ -44,7 +44,7 @@ Two rules that decide your tier:
 
 ## Before you start
 
-YaeMiko needs four things. Gather them first, because every platform below asks for the same set.
+Mikobot needs four things. Gather them first, because every platform below asks for the same set.
 
 | What | Where to get it | Notes |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ A full list with defaults: [CONFIGURATION.md](CONFIGURATION.md).
 | [VPS](https://www.digitalocean.com/pricing/droplets) | From 4 USD per month | Full disk | systemd unit below | Medium |
 | Any Docker host | Host dependent | Host dependent | [`Dockerfile`](../Dockerfile) | Medium |
 
-YaeMiko is a long running process, not an HTTP server. It does not listen on a port, so on Render it
+Mikobot is a long running process, not an HTTP server. It does not listen on a port, so on Render it
 must be a background worker, never a web service. A web service would sit behind health checks
 waiting for a port that never opens.
 
@@ -85,7 +85,7 @@ Render builds the [Dockerfile](../Dockerfile) and runs the process as a backgrou
 ### Step 1: open the Blueprint
 
 Go to [dashboard.render.com/blueprint/new](https://dashboard.render.com/blueprint/new), connect
-`bisug/YaeMiko-V2`, and Render will read [`render.yaml`](../render.yaml) from the repository root.
+`bisug/Mikobot`, and Render will read [`render.yaml`](../render.yaml) from the repository root.
 
 ### Step 2: pick a plan
 
@@ -126,20 +126,19 @@ Railway also builds the [Dockerfile](../Dockerfile). Configuration lives in
 ### Step 1: create the project
 
 At [railway.app/new](https://railway.app/new), choose Empty Project, then Deploy from GitHub repo and
-select `bisug/YaeMiko-V2`. Railway detects the Dockerfile automatically and the log will say
+select `bisug/Mikobot`. Railway detects the Dockerfile automatically and the log will say
 `Using detected Dockerfile`.
 
 ### Step 2: add PostgreSQL
 
 In the project canvas, click New, then Database, then PostgreSQL. Railway injects the connection
-string as `DATABASE_URL`, which YaeMiko already reads, so no extra variable is needed.
+string as `DATABASE_URL`, which Mikobot already reads, so no extra variable is needed.
 
 ### Step 3: add the environment variables
 
 Open the service, then Variables, and add:
 
 ```text
-ENV              = True
 API_ID           = <from my.telegram.org>
 API_HASH         = <from my.telegram.org>
 TOKEN            = <from BotFather>
@@ -169,7 +168,7 @@ The repository ships [`app.json`](../app.json), which declares the worker dyno, 
 every required variable. Provision PostgreSQL yourself and set `DATABASE_URL`; no addon is declared.
 
 <p align="center">
-  <a href="https://dashboard.heroku.com/apps/new?template=https://github.com/bisug/YaeMiko-V2">
+  <a href="https://dashboard.heroku.com/apps/new?template=https://github.com/bisug/Mikobot">
     <img src="https://www.herokucdn.com/deploy/button.svg" alt="Deploy to Heroku" width="220">
   </a>
 </p>
@@ -209,36 +208,35 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 Running the bot as root is unnecessary and risky.
 
 ```bash
-sudo adduser --disabled-password --gecos "" yaemiko
-sudo mkdir -p /home/yaemiko/YaeMiko
-sudo chown -R yaemiko:yaemiko /home/yaemiko
+sudo adduser --disabled-password --gecos "" mikobot
+sudo mkdir -p /home/mikobot/Mikobot
+sudo chown -R mikobot:mikobot /home/mikobot
 ```
 
 ### Step 4: install the code
 
 ```bash
-sudo -u yaemiko -H git clone https://github.com/bisug/YaeMiko-V2.git /home/yaemiko/YaeMiko
-cd /home/yaemiko/YaeMiko
-sudo -u yaemiko -H uv sync --frozen --no-dev
+sudo -u mikobot -H git clone https://github.com/bisug/Mikobot.git /home/mikobot/Mikobot
+cd /home/mikobot/Mikobot
+sudo -u mikobot -H uv sync --frozen --no-dev
 ```
 
 ### Step 5: write the configuration
 
 ```bash
-cd /home/yaemiko/YaeMiko
-sudo -u yaemiko -H vi .env
+cd /home/mikobot/Mikobot
+sudo -u mikobot -H vi .env
 ```
 
 Press `I` to insert, type the variables, then press `Esc`, `:wq`, and `Enter` to save.
 
 ```dotenv
-ENV=True
 API_ID=123456
 API_HASH=0123456789abcdef0123456789abcdef
 TOKEN=123456:AAyourtokenhere
 OWNER_ID=123456789
 
-DATABASE_URL=postgresql://user:pass@localhost:5432/yaemiko
+DATABASE_URL=postgresql://user:pass@localhost:5432/mikobot
 
 EVENT_LOGS=-1001234567890
 MESSAGE_DUMP=-1001234567890
@@ -253,7 +251,7 @@ LOG_LEVEL=INFO
 Keep the file readable only by its owner:
 
 ```bash
-sudo -u yaemiko -H chmod 600 /home/yaemiko/YaeMiko/.env
+sudo -u mikobot -H chmod 600 /home/mikobot/Mikobot/.env
 ```
 
 ### Step 6: install PostgreSQL locally
@@ -263,8 +261,8 @@ There is no managed store to fall back on, so PostgreSQL has to come from somewh
 ```bash
 sudo apt-get install -y postgresql postgresql-contrib
 sudo systemctl enable --now postgresql
-sudo -u postgres psql -c "CREATE USER yaemiko WITH PASSWORD 'choose-a-strong-password';"
-sudo -u postgres psql -c "CREATE DATABASE yaemiko OWNER yaemiko;"
+sudo -u postgres psql -c "CREATE USER mikobot WITH PASSWORD 'choose-a-strong-password';"
+sudo -u postgres psql -c "CREATE DATABASE mikobot OWNER mikobot;"
 ```
 
 Use that password in `DATABASE_URL` in the `.env` file.
@@ -275,8 +273,8 @@ bot but is not what CI covers.
 ### Step 7: test the bot in the foreground first
 
 ```bash
-cd /home/yaemiko/YaeMiko
-sudo -u yaemiko -H .venv/bin/python -m Mikobot
+cd /home/mikobot/Mikobot
+sudo -u mikobot -H .venv/bin/python -m Mikobot
 ```
 
 Send `/start` to the bot. If it replies, stop the process with `Ctrl+C` and continue. If it does
@@ -285,49 +283,48 @@ not, the log already printed the reason, for example a bad `OWNER_ID` or an unre
 ### Step 8: run it as a service
 
 ```bash
-sudo tee /etc/systemd/system/yaemiko.service > /dev/null <<'UNIT'
+sudo tee /etc/systemd/system/mikobot.service > /dev/null <<'UNIT'
 [Unit]
-Description=YaeMiko Telegram bot
+Description=Mikobot Telegram bot
 After=network-online.target postgresql.service
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=yaemiko
-Group=yaemiko
-WorkingDirectory=/home/yaemiko/YaeMiko
-Environment=ENV=True
-ExecStart=/home/yaemiko/YaeMiko/.venv/bin/python -m Mikobot
+User=mikobot
+Group=mikobot
+WorkingDirectory=/home/mikobot/Mikobot
+ExecStart=/home/mikobot/Mikobot/.venv/bin/python -m Mikobot
 Restart=always
 RestartSec=10
-StandardOutput=append:/home/yaemiko/YaeMiko/Logs.txt
-StandardError=append:/home/yaemiko/YaeMiko/Logs.txt
+StandardOutput=append:/home/mikobot/Mikobot/Logs.txt
+StandardError=append:/home/mikobot/Mikobot/Logs.txt
 
 [Install]
 WantedBy=multi-user.target
 UNIT
 
 sudo systemctl daemon-reload
-sudo systemctl enable --now yaemiko
-sudo systemctl status yaemiko
+sudo systemctl enable --now mikobot
+sudo systemctl status mikobot
 ```
 
 | Command | What it does |
 | --- | --- |
-| `sudo systemctl status yaemiko` | Shows whether it is running and the last log lines |
-| `sudo systemctl restart yaemiko` | Applies a code or config change |
-| `sudo systemctl stop yaemiko` | Stops the bot |
-| `sudo journalctl -u yaemiko -f` | Follows the system journal |
-| `tail -f /home/yaemiko/YaeMiko/Logs.txt` | Follows the file log |
+| `sudo systemctl status mikobot` | Shows whether it is running and the last log lines |
+| `sudo systemctl restart mikobot` | Applies a code or config change |
+| `sudo systemctl stop mikobot` | Stops the bot |
+| `sudo journalctl -u mikobot -f` | Follows the system journal |
+| `tail -f /home/mikobot/Mikobot/Logs.txt` | Follows the file log |
 
 ### Step 9: update later
 
 ```bash
-cd /home/yaemiko/YaeMiko
-sudo systemctl stop yaemiko
-sudo -u yaemiko -H git pull
-sudo -u yaemiko -H uv sync --frozen --no-dev
-sudo systemctl start yaemiko
+cd /home/mikobot/Mikobot
+sudo systemctl stop mikobot
+sudo -u mikobot -H git pull
+sudo -u mikobot -H uv sync --frozen --no-dev
+sudo systemctl start mikobot
 ```
 
 ### Firewall

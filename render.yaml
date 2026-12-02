@@ -1,8 +1,8 @@
-# https://github.com/bisug/YaeMiko-V2
+# https://github.com/bisug/Mikobot
 # Render blueprint: https://render.com/docs/blueprint-spec
 # Create a Blueprint at https://dashboard.render.com/blueprint/new
 #
-# YaeMiko is a long running bot, not an HTTP server, so it is declared as a
+# Mikobot is a long running bot, not an HTTP server, so it is declared as a
 # background worker (type: worker). Workers do not bind a port.
 #
 # Render Free instances cover web services, Postgres and Key Value only, so the
@@ -10,7 +10,7 @@
 
 services:
   - type: worker
-    name: yaemiko
+    name: mikobot
     runtime: docker
     plan: 0.5c-512mb
     region: oregon
@@ -54,7 +54,7 @@ services:
       # Wired from the Postgres instance below, never hardcoded.
       - key: DATABASE_URL
         fromDatabase:
-          name: yaemiko-db
+          name: mikobot-db
           property: connectionString
 
       # Toggles.
@@ -76,7 +76,7 @@ services:
         value: ./
 
 databases:
-  - name: yaemiko-db
+  - name: mikobot-db
     plan: free
     postgresMajorVersion: "18"
-    databaseName: yaemiko
+    databaseName: mikobot

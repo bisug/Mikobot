@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 840" width="1280" height="840" role="img" aria-label="YaeMiko runtime architecture">
-  <title>YaeMiko runtime architecture</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 840" width="1280" height="840" role="img" aria-label="Mikobot runtime architecture">
+  <title>Mikobot runtime architecture</title>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 0 L 10 5 L 0 10 z" fill="#8b949e"/>
@@ -21,7 +21,7 @@
 
   <rect class="bg" x="0" y="0" width="1280" height="840"/>
 
-  <text class="title" x="48" y="46">YaeMiko runtime architecture</text>
+  <text class="title" x="48" y="46">Mikobot runtime architecture</text>
   <text class="sub" x="48" y="70">One process, one MTProto client, PostgreSQL persistence</text>
 
   <rect class="accent-blue" x="80" y="100" width="480" height="70"/>
@@ -74,7 +74,7 @@
   <rect class="accent-red" x="920" y="600" width="340" height="96"/>
   <text class="head" x="944" y="630">Supporting services</text>
   <text class="sub" x="944" y="652">Telegraph, speedtest, ffmpeg, Pillow, ONNX</text>
-  <text class="sub" x="944" y="674">fonts and locale catalogs</text>
+  <text class="sub" x="944" y="674">fonts and default images</text>
 
   <rect class="panel" x="20" y="726" width="1240" height="88"/>
   <text class="head" x="44" y="756">Deployment targets</text>

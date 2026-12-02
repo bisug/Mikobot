@@ -29,7 +29,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timezone
 
-SERVICE_NAME = "yaemiko"
+SERVICE_NAME = "mikobot"
 
 _LEVELS = {
     "DEBUG": logging.DEBUG,

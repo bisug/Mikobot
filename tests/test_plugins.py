@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PLUGINS_DIR = ROOT / "Mikobot" / "plugins"
-DUMMY_BOT_INFO = (123456789, "YaeMikoTest", "YaeMikoTestBot")
+DUMMY_BOT_INFO = (123456789, "MikobotTest", "MikobotTestBot")
 
 
 async def test_fed_notice_failure_does_not_abort_ban():
@@ -76,7 +76,7 @@ def test_quotely_command_regex():
     assert pattern.match("!q")
     assert pattern.match("?q")
     assert pattern.match("/q hello")
-    assert pattern.match("/q@YaeMikoBot hello")
+    assert pattern.match("/q@MikobotBot hello")
     assert not pattern.match("/quit")
 
 
@@ -456,7 +456,7 @@ async def test_blacklist_del_blacklist_filter_on_various_messages(monkeypatch):
     reg = del_bl_regs[0]
 
     client = MagicMock()
-    client.me.username = "YaeMikoTestBot"
+    client.me.username = "MikobotTestBot"
 
     # Non-text message in supergroup (e.g. video / document / service without text)
     msg = Message(

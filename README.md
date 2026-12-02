@@ -3,24 +3,24 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/wordmark-light.svg">
-  <img alt="YaeMiko wordmark" src="docs/assets/wordmark-dark.svg" width="560">
+  <img alt="Mikobot wordmark" src="docs/assets/wordmark-dark.svg" width="560">
 </picture>
 
 [![Python](https://img.shields.io/badge/python-3.14-blueviolet?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-MIT-blueviolet?style=for-the-badge)](https://github.com/bisug/YaeMiko-V2/blob/main/LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-blueviolet?style=for-the-badge)](https://github.com/bisug/Mikobot/blob/main/LICENSE)
 [![Kurigram](https://img.shields.io/badge/Kurigram-2.2.28-2AABEE?style=for-the-badge&logo=python&logoColor=white)](https://pypi.org/project/Kurigram/)
 [![kuricrypt](https://img.shields.io/badge/kuricrypt-0.1.2-2AABEE?style=for-the-badge&logo=rust&logoColor=white)](https://pypi.org/project/kuricrypt/)
 [![Docker](https://img.shields.io/badge/docker-multistage-2496ED?style=for-the-badge&logo=docker&logoColor=white)](Dockerfile)
-[![Heroku](https://img.shields.io/badge/deploy-heroku-79589F?style=for-the-badge&logo=heroku&logoColor=white)](https://dashboard.heroku.com/apps/new?template=https://github.com/bisug/YaeMiko-V2)
+[![Heroku](https://img.shields.io/badge/deploy-heroku-79589F?style=for-the-badge&logo=heroku&logoColor=white)](https://dashboard.heroku.com/apps/new?template=https://github.com/bisug/Mikobot)
 [![Render](https://img.shields.io/badge/deploy-render-46E3B7?style=for-the-badge&logo=render&logoColor=white)](https://dashboard.render.com/blueprint/new)
 [![Railway](https://img.shields.io/badge/deploy-railway-1F2A44?style=for-the-badge&logo=railway&logoColor=white)](https://railway.app/new)
-[![CI](https://img.shields.io/github/actions/workflow/status/bisug/YaeMiko-V2/ci.yml?branch=main&style=for-the-badge&label=CI&color=4c1)](https://github.com/bisug/YaeMiko-V2/actions/workflows/ci.yml)
-[![CodeQL](https://img.shields.io/github/actions/workflow/status/bisug/YaeMiko-V2/codeql.yml?branch=main&style=for-the-badge&label=CodeQL&color=8957e5)](https://github.com/bisug/YaeMiko-V2/actions/workflows/codeql.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/bisug/Mikobot/ci.yml?branch=main&style=for-the-badge&label=CI&color=4c1)](https://github.com/bisug/Mikobot/actions/workflows/ci.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/bisug/Mikobot/codeql.yml?branch=main&style=for-the-badge&label=CodeQL&color=8957e5)](https://github.com/bisug/Mikobot/actions/workflows/codeql.yml)
 
-[![stars](https://img.shields.io/github/stars/bisug/YaeMiko-V2?style=for-the-badge&logo=github&label=stars)](https://github.com/bisug/YaeMiko-V2/stargazers)
-[![forks](https://img.shields.io/github/forks/bisug/YaeMiko-V2?style=for-the-badge&logo=github&label=forks)](https://github.com/bisug/YaeMiko-V2/network/members)
-[![issues](https://img.shields.io/github/issues/bisug/YaeMiko-V2?style=for-the-badge&logo=github&label=issues)](https://github.com/bisug/YaeMiko-V2/issues)
-[![last-commit](https://img.shields.io/github/last-commit/bisug/YaeMiko-V2?style=for-the-badge&logo=github&label=last%20commit)](https://github.com/bisug/YaeMiko-V2/commits/main)
+[![stars](https://img.shields.io/github/stars/bisug/Mikobot?style=for-the-badge&logo=github&label=stars)](https://github.com/bisug/Mikobot/stargazers)
+[![forks](https://img.shields.io/github/forks/bisug/Mikobot?style=for-the-badge&logo=github&label=forks)](https://github.com/bisug/Mikobot/network/members)
+[![issues](https://img.shields.io/github/issues/bisug/Mikobot?style=for-the-badge&logo=github&label=issues)](https://github.com/bisug/Mikobot/issues)
+[![last-commit](https://img.shields.io/github/last-commit/bisug/Mikobot?style=for-the-badge&logo=github&label=last%20commit)](https://github.com/bisug/Mikobot/commits/main)
 
 [![telegram](https://img.shields.io/badge/telegram-bot-2AABEE?style=for-the-badge&logo=telegram&logoColor=white)](https://telegram.org/)
 
@@ -40,9 +40,9 @@
 
 ---
 
-# YaeMiko
+# Mikobot
 
-**YaeMiko** is a modular Telegram group management bot powered by the
+**Mikobot** is a modular Telegram group management bot powered by the
 [Kurigram](https://docs.kurigram.live/) MTProto client and `Mikobot.events` registry. It targets Python 3.14, stores chat
 state in PostgreSQL, and ships 62 plugin modules.
 
@@ -56,7 +56,7 @@ state in PostgreSQL, and ships 62 plugin modules.
 | **Deployment** | Render, Railway, Heroku, Docker, or a bare VPS |
 | **Checks** | CI compile, lint, unit, JSON and whitespace gates, weekly CodeQL, Dependabot updates |
 
-> **Maintained fork.** This repository is the main home of YaeMiko and is forked from
+> **Maintained fork.** This repository is the main home of Mikobot and is forked from
 > [Infamous-Hydra/YaeMiko](https://github.com/Infamous-Hydra/YaeMiko). Upstream remains credited
 > under [Credits](#credits) and in the MIT [LICENSE](LICENSE).
 
@@ -97,7 +97,7 @@ state in PostgreSQL, and ships 62 plugin modules.
 
 ## Architecture
 
-![YaeMiko runtime architecture](docs/assets/architecture.svg)
+![Mikobot runtime architecture](docs/assets/architecture.svg)
 
 Full walkthrough: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Schema of the 56 tables:
 [docs/DATABASE.md](docs/DATABASE.md).
@@ -246,7 +246,7 @@ grep VmHWM /proc/$(pgrep -f "python -m Mikobot" | head -1)/status
 ## Repository layout
 
 ```text
-YaeMiko/
+Mikobot/
 ├── Mikobot/                     Application package
 │   ├── __init__.py              Config, logging, event loop, Kurigram client
 │   ├── __main__.py              Handler registration and entry point
@@ -388,7 +388,7 @@ All five targets run the same entry point: `python -m Mikobot`.
 Step by step guide for every option, including the full VPS setup with systemd and PostgreSQL:
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-YaeMiko holds a persistent MTProto connection to Telegram and never binds a port. On Render it must
+Mikobot holds a persistent MTProto connection to Telegram and never binds a port. On Render it must
 be a background worker, never a web service, or health checks will fail forever.
 
 ### Before any platform
@@ -414,7 +414,7 @@ Full variable list with defaults: [docs/CONFIGURATION.md](docs/CONFIGURATION.md)
 </p>
 
 1. Open [dashboard.render.com/blueprint/new](https://dashboard.render.com/blueprint/new) and connect
-   `bisug/YaeMiko-V2`.
+   `bisug/Mikobot`.
 2. Keep the plan `0.5c-512mb`. Render Free instances cover web services, Postgres and Key Value
    only, so a worker needs a paid plan.
 3. Fill the prompted values: `API_ID`, `API_HASH`, `TOKEN`, `OWNER_ID`, `SUPPORT_CHAT`,
@@ -427,7 +427,7 @@ Full variable list with defaults: [docs/CONFIGURATION.md](docs/CONFIGURATION.md)
 [`railway.json`](railway.json) pins the Dockerfile builder and an `ON_FAILURE` restart policy.
 
 1. Create an empty project at [railway.app/new](https://railway.app/new) and deploy from
-   `bisug/YaeMiko-V2`. Railway detects the root Dockerfile automatically.
+   `bisug/Mikobot`. Railway detects the root Dockerfile automatically.
 2. Add a PostgreSQL database. Railway injects `DATABASE_URL`, which the bot already reads.
 3. Add the variables listed in [Before any platform](#before-any-platform).
 4. Deploy and watch for `Mikobot is starting`.
@@ -442,7 +442,7 @@ required environment variable with an inline description. Provision PostgreSQL y
 `DATABASE_URL`; no addon is declared.
 
 <p align="center">
-  <a href="https://dashboard.heroku.com/apps/new?template=https://github.com/bisug/YaeMiko-V2">
+  <a href="https://dashboard.heroku.com/apps/new?template=https://github.com/bisug/Mikobot">
     <img src="https://www.herokucdn.com/deploy/button.svg" alt="Deploy to Heroku" width="220">
   </a>
 </p>
@@ -466,8 +466,8 @@ uv, and the runtime stage is `python:3.14-slim` with `ffmpeg` and `libgomp1` for
 Runtime.
 
 ```bash
-docker build -t yaemiko .
-docker run --env-file .env yaemiko
+docker build -t mikobot .
+docker run --env-file .env mikobot
 ```
 
 ### Local host or VPS
@@ -477,8 +477,8 @@ sudo apt-get update && sudo apt-get upgrade -y          # 1. Update the system
 sudo apt-get install -y ffmpeg libgomp1                 # 2. Install ffmpeg, OpenMP
 curl -LsSf https://astral.sh/uv/install.sh | sh         # 3. Install uv
 
-git clone https://github.com/bisug/YaeMiko-V2.git  # 4. Clone the repository
-cd YaeMiko-V2
+git clone https://github.com/bisug/Mikobot.git  # 4. Clone the repository
+cd Mikobot
 
 uv sync                                                 # 5. Create venv & install dependencies
 vi .env                                                 # 6. Add the required keys, see below
@@ -490,9 +490,9 @@ Keep it running with a process supervisor or tmux:
 
 ```bash
 sudo apt install -y tmux
-tmux new -s yaemiko
+tmux new -s mikobot
 uv run python -m Mikobot
-# detach with Ctrl+b then d, reattach with tmux attach -t yaemiko
+# detach with Ctrl+b then d, reattach with tmux attach -t mikobot
 ```
 
 ---
@@ -544,7 +544,7 @@ git diff --check
 
 ## Contributing
 
-1. [Open an issue](https://github.com/bisug/YaeMiko-V2/issues) describing the behaviour first.
+1. [Open an issue](https://github.com/bisug/Mikobot/issues) describing the behaviour first.
 2. Fork the repository and create a branch from `main`.
 3. Follow the layout of the module you are editing: a new feature belongs in
    `Mikobot/plugins/<name>.py` and is picked up automatically.
@@ -561,7 +561,7 @@ button an explicit `style`.
 ### Upstream projects
 
 - [Infamous-Hydra](https://github.com/Infamous-Hydra) for the original architecture and maintenance.
-  This repository, [bisug/YaeMiko-V2](https://github.com/bisug/YaeMiko-V2), is the maintained fork
+  This repository, [bisug/Mikobot](https://github.com/bisug/Mikobot), is the maintained fork
   and the main home of the project.
 - [Team ProjectCodeX](https://github.com/Team-ProjectCodeX) for the module framework
 - [Paul Son Of Lars](https://github.com/PaulSonOfLars) for the original Telegram bot foundation

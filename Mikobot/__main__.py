@@ -1,4 +1,4 @@
-# https://github.com/bisug/YaeMiko-V2
+# https://github.com/bisug/Mikobot
 # https://github.com/Team-ProjectCodeX
 
 import asyncio
@@ -47,7 +47,7 @@ from Mikobot.utils.parser import escape_markdown
 
 PYTHON_VERSION = python_version()
 KURIGRAM_VERSION = pyrogram.__version__
-SOURCE_LINK = "https://github.com/bisug/YaeMiko-V2"
+SOURCE_LINK = "https://github.com/bisug/Mikobot"
 
 
 def _process_memory() -> tuple[float, float | None]:

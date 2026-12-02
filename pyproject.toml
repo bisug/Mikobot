@@ -1,5 +1,5 @@
 [project]
-name = "yaemiko"
+name = "mikobot"
 version = "2.0.0"
 description = "A modular Telegram group management bot"
 readme = "README.md"
