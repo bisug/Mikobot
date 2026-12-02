@@ -246,7 +246,9 @@ async def kang_sticker(self: Client, ctx: Message):
                     )
                 resize = True
         else:
-            return await prog_msg.edit("Want me to guess the sticker? Please tag a sticker.")
+            return await prog_msg.edit(
+                "Want me to guess the sticker? Please tag a sticker."
+            )
         try:
             if resize:
                 filename = await asyncio.to_thread(resize_image, filename)
