@@ -8,6 +8,7 @@ from pyrogram.enums import ChatType
 from pyrogram.errors import RPCError
 from pyrogram.types import EphemeralMessageParameters, ReplyParameters
 
+from Mikobot.config import RICH_MESSAGES
 from Mikobot.utils.consts import ChatID
 
 _NON_USER_IDS = (
@@ -125,6 +126,8 @@ async def send_ephemeral_rich(
     **kwargs,
 ):
     """Send a rich message ephemerally, falling back to non-ephemeral rich message."""
+    if not RICH_MESSAGES:
+        return None
     clean = _clean_kwargs(kwargs)
     active_client = _resolve_client(message, client)
     chat_id = opt_int(getattr(message, "chat", None), "id")
@@ -256,6 +259,8 @@ async def edit_ephemeral_or_reply(
     **kwargs,
 ):
     """Edit an ephemeral message when possible, otherwise call edit_text."""
+    if rich_message is not None and not RICH_MESSAGES:
+        rich_message = None
     clean = _clean_kwargs(kwargs)
     if rich_message is not None:
         clean["rich_message"] = rich_message

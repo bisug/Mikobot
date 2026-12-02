@@ -95,6 +95,9 @@ DEL_CMDS = env_bool("DEL_CMDS")
 BAN_STICKER = os.environ.get("BAN_STICKER", "")
 EVENT_LOGS = _env_int_or_raw("EVENT_LOGS")
 INFOPIC = env_bool("INFOPIC", True)
+# Rich messages render as "unsupported" in some current Android, Web and Desktop
+# clients even though the Bot API accepts them. Off unless every client renders them.
+RICH_MESSAGES = env_bool("RICH_MESSAGES")
 MESSAGE_DUMP = _env_int_or_raw("MESSAGE_DUMP")
 LOAD = os.environ.get("LOAD", "").split()
 NO_LOAD = os.environ.get("NO_LOAD", "").split()

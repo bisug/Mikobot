@@ -5,7 +5,7 @@ from pyrogram.enums import ParseMode
 from pyrogram.errors import RPCError
 from pyrogram.types import Message, RichTextCode
 
-from Mikobot import StartTime
+from Mikobot import RICH_MESSAGES, StartTime
 from Mikobot.events import on_message
 from Mikobot.plugins.helper_funcs.alternate import (
     edit_ephemeral_or_reply,
@@ -34,16 +34,17 @@ async def ping(client, message: Message):
             ("Uptime", RichTextCode(uptime)),
         ],
     )
-    try:
-        await edit_ephemeral_or_reply(
-            sent,
-            rich_message=rich_card,
-            client=client,
-            receiver_user_id=uid,
-        )
-        return
-    except RPCError, TypeError, AttributeError:
-        pass
+    if RICH_MESSAGES:
+        try:
+            await edit_ephemeral_or_reply(
+                sent,
+                rich_message=rich_card,
+                client=client,
+                receiver_user_id=uid,
+            )
+            return
+        except RPCError, TypeError, AttributeError:
+            pass
 
     await edit_ephemeral_or_reply(
         sent,

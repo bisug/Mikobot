@@ -46,6 +46,7 @@ Configuration is resolved in this order, first hit wins:
 | `ALLOW_EXCL` | `True` | Accept excluded chat usage |
 | `DEL_CMDS` | `True` | Delete command messages from unprivileged users |
 | `INFOPIC` | `True` | Use the image info card instead of a text card |
+| `RICH_MESSAGES` | `False` | Send command output as Bot API rich messages (tables, details, headings). Some current Android, Web and Desktop clients show them as unsupported; enable only when every client used with the bot renders them |
 | `STRICT_GBAN` | `True` | Enforce global bans in new groups |
 | `BAN_STICKER` | empty | Sticker file ID banned in every group |
 | `TEMP_DOWNLOAD_DIRECTORY` | `./` | Scratch directory for downloaded media |

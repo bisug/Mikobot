@@ -15,6 +15,8 @@ os.environ.setdefault("SUPPORT_CHAT", "test_support")
 os.environ.setdefault("SUPPORT_ID", "-100123456789")
 os.environ.setdefault("EVENT_LOGS", "-100123456789")
 os.environ.setdefault("MESSAGE_DUMP", "-100123456789")
+# Exercise the opt-in rich message path; production default is off for client support.
+os.environ["RICH_MESSAGES"] = "true"
 
 import pytest
 

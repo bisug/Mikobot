@@ -135,6 +135,36 @@ async def test_id_ping_and_admincache_send_ephemerally():
     assert client.send_message.await_args.args[1] == "Admin list refreshed."
 
 
+async def test_rich_message_path_is_opt_in(monkeypatch):
+    from pyrogram.types import InputRichMessage
+
+    from Mikobot.utils import ephemeral as ephemeral_utils
+
+    monkeypatch.setattr(ephemeral_utils, "RICH_MESSAGES", False)
+    client = AsyncMock()
+    card = InputRichMessage(blocks=[])
+
+    assert (
+        await ephemeral_utils.send_ephemeral_rich(
+            _group_msg(), card, client=client
+        )
+        is None
+    )
+    client.send_rich_message.assert_not_awaited()
+
+    sent = SimpleNamespace(
+        id=100,
+        ephemeral_message_id=None,
+        chat=SimpleNamespace(id=-1001234),
+        edit_text=AsyncMock(),
+    )
+    await ephemeral_utils.edit_ephemeral_or_reply(
+        sent, "Plain text", client=client, rich_message=card
+    )
+    sent.edit_text.assert_awaited_once()
+    assert "rich_message" not in sent.edit_text.await_args.kwargs
+
+
 async def test_group_help_and_callback_use_ephemeral():
     import Mikobot.__main__ as main
 

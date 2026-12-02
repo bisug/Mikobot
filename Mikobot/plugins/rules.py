@@ -14,7 +14,7 @@ from pyrogram.types import (
 
 import Database.sql.rules_sql as sql
 import Database.sql.toggle_sql as toggle_sql
-from Mikobot import BOT_USERNAME
+from Mikobot import BOT_USERNAME, RICH_MESSAGES
 from Mikobot.events import on_message
 from Mikobot.plugins.helper_funcs.alternate import send_ephemeral
 from Mikobot.plugins.helper_funcs.chat_status import check_admin
@@ -80,7 +80,7 @@ async def send_rules(client, message, chat_id, from_pm=False):
     if from_pm:
         try:
             if rules:
-                if hasattr(client, "send_rich_message"):
+                if RICH_MESSAGES and hasattr(client, "send_rich_message"):
                     clean_rules = re.sub(r"\\([^a-zA-Z0-9\s])", r"\1", rules)
                     rich_card = build_rich_card(
                         f"📜 Rules for {chat.title}",

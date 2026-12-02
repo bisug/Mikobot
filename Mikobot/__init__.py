@@ -37,6 +37,7 @@ from Mikobot.config import (  # noqa: F401
     MESSAGE_DUMP,
     NO_LOAD,
     OWNER_ID,
+    RICH_MESSAGES,
     STRICT_GBAN,
     SUPPORT_CHAT,
     SUPPORT_ID,
