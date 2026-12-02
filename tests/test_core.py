@@ -254,3 +254,66 @@ async def test_job_queue_reports_task_failure():
     await asyncio.sleep(0.05)
     assert len(calls) == 1
     assert calls[0].exception() is not None
+
+
+def test_stop_client_handles_sync_and_async_stop(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    import Mikobot.__main__ as main
+
+    fake_loop = MagicMock()
+    monkeypatch.setattr(main, "loop", fake_loop)
+
+    # Kurigram's async_to_sync wrapper returns the Client synchronously outside a loop.
+    sync_app = SimpleNamespace(
+        is_initialized=True, stop=MagicMock(return_value="client")
+    )
+    monkeypatch.setattr(main, "app", sync_app)
+    main._stop_client()
+    sync_app.stop.assert_called_once_with()
+    fake_loop.run_until_complete.assert_not_called()
+
+    # Uninitialized client is skipped.
+    idle_app = SimpleNamespace(is_initialized=False, stop=MagicMock())
+    monkeypatch.setattr(main, "app", idle_app)
+    main._stop_client()
+    idle_app.stop.assert_not_called()
+
+    # Plain coroutine stop() is still awaited via loop.
+    async def coro_stop():
+        return "stopped"
+
+    coro = coro_stop()
+    async_app = SimpleNamespace(is_initialized=True, stop=MagicMock(return_value=coro))
+    monkeypatch.setattr(main, "app", async_app)
+    try:
+        main._stop_client()
+        fake_loop.run_until_complete.assert_called_once_with(coro)
+    finally:
+        coro.close()
+
+
+async def test_main_stops_initialized_client_on_exit(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock, MagicMock
+
+    import Mikobot.__main__ as main
+
+    fake_app = SimpleNamespace(
+        me=SimpleNamespace(id=1, first_name="Mikobot", username="MikobotTestBot"),
+        is_initialized=True,
+        start=AsyncMock(),
+        stop=AsyncMock(),
+        add_handler=MagicMock(),
+    )
+    monkeypatch.setattr(main, "app", fake_app)
+    monkeypatch.setattr(main, "register_core_handlers", MagicMock())
+    monkeypatch.setattr(main.events, "install", MagicMock())
+    monkeypatch.setattr(main, "send_booting_message", AsyncMock())
+    monkeypatch.setattr(main, "_idle", AsyncMock())
+
+    await main.main()
+
+    fake_app.start.assert_awaited_once()
+    fake_app.stop.assert_awaited_once()

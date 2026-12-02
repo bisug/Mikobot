@@ -4,6 +4,7 @@
 import asyncio
 import contextlib
 import importlib
+import inspect
 import re
 import time
 from platform import python_version
@@ -971,35 +972,47 @@ async def _idle() -> None:
 
 async def main():
     await app.start()
-
-    # The plugins read the bot's identity while they import, so it is resolved
-    # here, after kurigram has connected and learned who it is.
-    me = app.me
-    Mikobot._BOT_INFO = (me.id, me.first_name, me.username)
-
-    register_core_handlers()
-
-    events.install()
-
-    app.add_handler(ErrorHandler(error_callback))
-
-    if ACTIVITY_LOG:
-        # Group -1 runs before the typed dispatch handlers. In group 0 the
-        # first matching handler ends the group, so a raw logger appended
-        # after them never sees the updates the bot actually handles.
-        app.add_handler(RawUpdateHandler(log_kurigram_activity), group=-1)
-
     try:
-        from Database.sql.users_sql import ensure_bot_in_db
+        # The plugins read the bot's identity while they import, so it is resolved
+        # here, after kurigram has connected and learned who it is.
+        me = app.me
+        Mikobot._BOT_INFO = (me.id, me.first_name, me.username)
 
-        ensure_bot_in_db()
-    except Exception:
-        LOGGER.exception("Failed to record bot identity in database")
+        register_core_handlers()
 
-    await send_booting_message()
+        events.install()
 
-    LOGGER.info("Mikobot is starting >> Using MTProto long polling.")
-    await _idle()
+        app.add_handler(ErrorHandler(error_callback))
+
+        if ACTIVITY_LOG:
+            # Group -1 runs before the typed dispatch handlers. In group 0 the
+            # first matching handler ends the group, so a raw logger appended
+            # after them never sees the updates the bot actually handles.
+            app.add_handler(RawUpdateHandler(log_kurigram_activity), group=-1)
+
+        try:
+            from Database.sql.users_sql import ensure_bot_in_db
+
+            ensure_bot_in_db()
+        except Exception:
+            LOGGER.exception("Failed to record bot identity in database")
+
+        await send_booting_message()
+
+        LOGGER.info("Mikobot is starting >> Using MTProto long polling.")
+        await _idle()
+    finally:
+        if getattr(app, "is_initialized", False):
+            await app.stop()
+
+
+def _stop_client() -> None:
+    """Stop the Kurigram client whether ``stop()`` ran via sync wrapper or returned a coroutine."""
+    if not getattr(app, "is_initialized", False):
+        return
+    stopped = app.stop()
+    if inspect.isawaitable(stopped):
+        loop.run_until_complete(stopped)
 
 
 if __name__ == "__main__":
@@ -1013,7 +1026,7 @@ if __name__ == "__main__":
         raise
     finally:
         try:
-            loop.run_until_complete(app.stop())
+            _stop_client()
         except Exception:
             LOGGER.exception("Failed to stop Kurigram client")
         try:
