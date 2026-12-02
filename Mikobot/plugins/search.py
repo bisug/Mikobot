@@ -7,6 +7,7 @@ import random
 
 from httpx import HTTPError
 from pyrogram import Client, filters
+from pyrogram.errors import MediaInvalid
 from pyrogram.types import InputMediaPhoto, Message
 
 from Mikobot.events import on_message
@@ -62,9 +63,22 @@ async def _send_images(message: Message, query: str) -> None:
         if not images:
             await status.edit_text("No openly licensed images found.")
             return
-        await message.reply_media_group(media=images)
+        sent_credits = credits
+        try:
+            await message.reply_media_group(media=images)
+        except MediaInvalid:
+            sent_credits = []
+            for image, credit in zip(images, credits, strict=True):
+                try:
+                    await message.reply_photo(photo=image.media)
+                except MediaInvalid:
+                    continue
+                sent_credits.append(credit)
+            if not sent_credits:
+                await status.edit_text("No valid images found.")
+                return
         await status.delete()
-        await message.reply_text("Images: Openverse\n" + "\n".join(credits))
+        await message.reply_text("Images: Openverse\n" + "\n".join(sent_credits))
     except HTTPError, ValueError, TypeError, KeyError, AttributeError:
         await status.edit_text("Image search failed. Please try again later.")
 
