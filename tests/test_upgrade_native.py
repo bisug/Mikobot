@@ -125,3 +125,25 @@ async def test_reverse_downloads_the_message_object(monkeypatch):
 
     call = client.download_media.await_args
     assert call.args[0] is replied
+
+
+async def test_pm_start_sends_single_message(monkeypatch):
+    import Mikobot.__main__ as main
+
+    monkeypatch.setattr("Mikobot._BOT_INFO", (1, "Mikobot", "MikobotTestBot"))
+
+    message = MagicMock()
+    message.chat.type = ChatType.PRIVATE
+    message.command = ["start"]
+    message.from_user.first_name = "Alice"
+    message.reply_photo = AsyncMock()
+    message.reply_text = AsyncMock()
+
+    await main.start(MagicMock(), message)
+
+    message.reply_photo.assert_not_awaited()
+    message.reply_text.assert_awaited_once()
+    text = message.reply_text.await_args.args[0]
+    assert "Alice" in text
+    assert "Mikobot" in text
+    assert message.reply_text.await_args.kwargs["reply_markup"] is not None

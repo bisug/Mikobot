@@ -249,10 +249,16 @@ async def send_help(chat_id, text, keyboard=None):
 FIRST_PART_TEXT = "*Hello* `{}`..."
 
 
-def _pm_start_text() -> str:
-    return (
+def _pm_start_text(first_name: str | None = None) -> str:
+    body = (
         f"*I am {escape_markdown(Mikobot.BOT_NAME)}, a Genshin Impact themed robot "
         "that helps you manage and secure your group*"
+    )
+    if not first_name:
+        return body
+    return (
+        f"[ㅤ]({choice(ALIVE_IMG)})"
+        f"{FIRST_PART_TEXT.format(escape_markdown(first_name))}\n\n{body}"
     )
 
 
@@ -356,18 +362,9 @@ async def start(client, message: Message):
                 )
 
         else:
-            first_name = message.from_user.first_name
-            await message.reply_photo(
-                photo=str(choice(ALIVE_IMG)),
-                caption=FIRST_PART_TEXT.format(escape_markdown(first_name)),
-                parse_mode=ParseMode.MARKDOWN,
-            )
-            await asyncio.sleep(0.2)
-            guu = await message.reply_text("...")
-            await asyncio.sleep(1.8)
-            await guu.delete()
+            first_name = message.from_user.first_name if message.from_user else "User"
             await message.reply_text(
-                _pm_start_text(),
+                _pm_start_text(first_name),
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=_start_btn()),
                 parse_mode=ParseMode.MARKDOWN,
                 link_preview_options=LinkPreviewOptions(is_disabled=False),
@@ -567,11 +564,12 @@ async def Miko_about_callback(client, query: CallbackQuery):
             ),
         )
     elif query.data == "Miko_back":
+        first_name = query.from_user.first_name if query.from_user else "User"
         await query.message.edit_text(
-            _pm_start_text(),
+            _pm_start_text(first_name),
             reply_markup=InlineKeyboardMarkup(inline_keyboard=_start_btn()),
             parse_mode=ParseMode.MARKDOWN,
-            link_preview_options=LinkPreviewOptions(is_disabled=True),
+            link_preview_options=LinkPreviewOptions(is_disabled=False),
         )
 
 
