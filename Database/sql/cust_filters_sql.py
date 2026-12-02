@@ -9,11 +9,14 @@ from sqlalchemy import (
     UnicodeText,
     distinct,
     func,
+    inspect,
     select,
+    text,
 )
 
 from Database.sql import (
     BASE,
+    ENGINE,
     SESSION,
     ensure_columns,
     ensure_index,
@@ -134,13 +137,32 @@ def _ensure_columns() -> None:
     """
     ensure_columns("cust_filters", CustomFilters, drop_columns=("has_markdown",))
     ensure_columns("cust_filter_urls", Buttons)
+    # Previous builds omitted `name` from cust_filter_urls_uc, rejecting >1 button
+    # per filter; drop any stale index so ensure_index recreates it with `name`.
+    if ENGINE is not None:
+        inspector = inspect(ENGINE)
+        if "cust_filter_urls" in inspector.get_table_names():
+            for idx in inspector.get_indexes("cust_filter_urls"):
+                if idx.get("name") == "cust_filter_urls_uc" and "name" not in (
+                    idx.get("column_names") or []
+                ):
+                    with ENGINE.begin() as connection:
+                        connection.execute(
+                            text('DROP INDEX IF EXISTS "cust_filter_urls_uc"')
+                        )
+                    break
 
 
 run_migration(_ensure_columns)
 
 # The buttons of a filter are replaced as a set, so one filter cannot hold two
 # buttons with the same name.
-ensure_index("cust_filter_urls_uc", "cust_filter_urls", "chat_id, keyword", unique=True)
+ensure_index(
+    "cust_filter_urls_uc",
+    "cust_filter_urls",
+    "chat_id, keyword, name",
+    unique=True,
+)
 
 
 @unit_of_work_guard

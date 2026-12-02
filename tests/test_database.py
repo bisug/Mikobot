@@ -260,6 +260,55 @@ def test_notes_url_constraint_includes_name():
     )
 
 
+def test_cust_filter_url_constraint_includes_name_and_migrates_stale_index(monkeypatch):
+    from sqlalchemy import create_engine, inspect, text
+
+    import Database.sql.cust_filters_sql as cfs
+
+    filt_sql = (ROOT / "Database" / "sql" / "cust_filters_sql.py").read_text(
+        encoding="utf-8"
+    )
+    assert '"cust_filter_urls_uc"' in filt_sql
+    assert '"chat_id, keyword, name"' in filt_sql
+
+    eng = create_engine("sqlite:///:memory:")
+    with eng.begin() as conn:
+        conn.execute(
+            text(
+                "CREATE TABLE cust_filters ("
+                "chat_id TEXT, keyword TEXT, reply TEXT, is_sticker BOOLEAN, "
+                "is_document BOOLEAN, is_image BOOLEAN, is_audio BOOLEAN, "
+                "is_voice BOOLEAN, is_video BOOLEAN, has_buttons BOOLEAN, "
+                "reply_text TEXT, file_type INTEGER, file_id TEXT, has_media_spoiler BOOLEAN)"
+            )
+        )
+        conn.execute(
+            text(
+                "CREATE TABLE cust_filter_urls ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT, keyword TEXT, "
+                "name TEXT, url TEXT, same_line BOOLEAN, style TEXT)"
+            )
+        )
+        conn.execute(
+            text(
+                'CREATE UNIQUE INDEX "cust_filter_urls_uc" '
+                'ON "cust_filter_urls" (chat_id, keyword)'
+            )
+        )
+
+    monkeypatch.setattr(cfs, "ENGINE", eng)
+    monkeypatch.setattr("Database.sql.ENGINE", eng)
+    cfs._ensure_columns()
+    from Database.sql import _create_index
+
+    _create_index(
+        "cust_filter_urls_uc", "cust_filter_urls", "chat_id, keyword, name", True
+    )
+
+    idxs = {i["name"]: i for i in inspect(eng).get_indexes("cust_filter_urls")}
+    assert idxs["cust_filter_urls_uc"]["column_names"] == ["chat_id", "keyword", "name"]
+
+
 def test_sangmata_get_userdata_empty():
     from Database.sql.sangmata_sql import get_userdata
 
