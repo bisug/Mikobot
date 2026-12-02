@@ -12,7 +12,7 @@ from traceback import format_exc as err
 from urllib.parse import quote
 from uuid import uuid4
 
-import requests
+import httpx
 from bs4 import BeautifulSoup
 from cachetools import TTLCache
 from pyrogram import Client, filters
@@ -33,6 +33,7 @@ from pyrogram.types import (
 
 from Database.sql import anime_sql as db
 from Mikobot import BOT_USERNAME, MESSAGE_DUMP, OWNER_ID, app
+from Mikobot.events import on_callback, on_edited_message, on_message
 from Mikobot.logger import LOGGER as log
 from Mikobot.state import state
 from Mikobot.utils.cmdprefix import PREFIX_HANDLER
@@ -1002,7 +1003,7 @@ class google_new_transError(Exception):
 
         else:
             status = rsp.status_code
-            reason = rsp.reason
+            reason = getattr(rsp, "reason_phrase", getattr(rsp, "reason", ""))
 
             premise = f"{status:d} ({reason}) from TTS API"
 
@@ -1065,35 +1066,30 @@ class google_translator:
         espaced_rpc = json.dumps(rpc, separators=(",", ":"))
         return "f.req={}&".format(quote(espaced_rpc))
 
-    def _iter_translation_lines(
+    async def _iter_translation_lines(
         self, text, lang_src="auto", lang_tgt="auto", *, reraise_connect_timeout=False
     ):
-        """POST a batch request; yield response lines carrying MkEWBc data."""
+        """POST a batch request; return response lines carrying MkEWBc data."""
         freq = self._package_rpc(text, lang_src, lang_tgt)
-        request = requests.Request(
-            method="POST", url=self.url, data=freq, headers=self._headers()
-        )
-        if self.proxies is None or not isinstance(self.proxies, dict):
-            self.proxies = {}
         try:
-            with requests.Session() as s:
-                s.proxies = self.proxies
-                r = s.send(request=request.prepare(), verify=True, timeout=self.timeout)
-            for line in r.iter_lines(chunk_size=1024):
-                decoded_line = line.decode("utf-8")
-                if "MkEWBc" in decoded_line:
-                    yield decoded_line
+            r = await state.post(
+                self.url,
+                content=freq,
+                headers=self._headers(),
+                timeout=self.timeout,
+            )
             r.raise_for_status()
-        except requests.exceptions.ConnectTimeout as e:
+            return [line for line in r.text.splitlines() if "MkEWBc" in line]
+        except httpx.ConnectTimeout as e:
             if reraise_connect_timeout:
                 raise e
             raise google_new_transError(tts=self) from e
-        except requests.exceptions.HTTPError as error:
-            raise google_new_transError(tts=self, response=r) from error
-        except requests.exceptions.RequestException as error:
+        except httpx.HTTPStatusError as error:
+            raise google_new_transError(tts=self, response=error.response) from error
+        except httpx.HTTPError as error:
             raise google_new_transError(tts=self) from error
 
-    def translate(self, text, lang_tgt="auto", lang_src="auto", pronounce=False):
+    async def translate(self, text, lang_tgt="auto", lang_src="auto", pronounce=False):
         if lang_src not in LANGUAGES:
             lang_src = "auto"
         if lang_tgt not in LANGUAGES:
@@ -1104,7 +1100,7 @@ class google_translator:
         if len(text) == 0:
             return ""
 
-        for decoded_line in self._iter_translation_lines(
+        for decoded_line in await self._iter_translation_lines(
             text, lang_src, lang_tgt, reraise_connect_timeout=True
         ):
             try:
@@ -1146,14 +1142,14 @@ class google_translator:
             except Exception as e:
                 raise e
 
-    def detect(self, text):
+    async def detect(self, text):
         text = str(text)
         if len(text) >= 5000:
             return log.debug("Warning: Can only detect less than 5000 characters")
         if len(text) == 0:
             return ""
 
-        for decoded_line in self._iter_translation_lines(text):
+        for decoded_line in await self._iter_translation_lines(text):
             try:
                 response = decoded_line
                 response = json.loads(response)
@@ -2320,9 +2316,8 @@ async def get_additional_info(
     if req == "desc":
         synopsis = data.get("description")
         if os.environ.get("PREFERRED_LANGUAGE"):
-            # requests is blocking; the handler must not hold the loop.
-            synopsis = await asyncio.to_thread(
-                tr.translate, synopsis, lang_tgt=os.environ.get("PREFERRED_LANGUAGE")
+            synopsis = await tr.translate(
+                synopsis, lang_tgt=os.environ.get("PREFERRED_LANGUAGE")
             )
         return (pic if ctgry == "ANI" else data["image"]["large"]), synopsis
     elif req == "char":
@@ -2681,8 +2676,8 @@ async def get_manga(qdb, page, auth: bool = False, user: int = None, cid: int = 
     finals_ += f"{bl}**{text[0]}:** `{source}`\n"
     finals_ += user_data
     if os.environ.get("PREFERRED_LANGUAGE"):
-        description = await asyncio.to_thread(
-            tr.translate, description, lang_tgt=os.environ.get("PREFERRED_LANGUAGE")
+        description = await tr.translate(
+            description, lang_tgt=os.environ.get("PREFERRED_LANGUAGE")
         )
     findesc = "" if description == "" else f"`{description}`"
     finals_ += f"\n**{text[12]}**: {findesc}\n\n{description_s}"
@@ -3022,9 +3017,7 @@ async def parse_filler(filler_id):
         return dict_
 
 
-@app.on_message(
-    filters.command(["anime", f"anime{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
-)
+@on_message(filters.command(["anime", f"anime{BOT_USERNAME}"], prefixes=PREFIX_HANDLER))
 @control_user
 async def anime_cmd(client: Client, message: Message, mdata: dict):
     """Search Anime Info"""
@@ -3079,9 +3072,7 @@ async def anime_cmd(client: Client, message: Message, mdata: dict):
         await client.send_photo(gid, failed_pic, caption=finals_, reply_markup=buttons)
 
 
-@app.on_message(
-    filters.command(["manga", f"manga{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
-)
+@on_message(filters.command(["manga", f"manga{BOT_USERNAME}"], prefixes=PREFIX_HANDLER))
 @control_user
 async def manga_cmd(client: Client, message: Message, mdata: dict):
     """Search Manga Info"""
@@ -3146,7 +3137,7 @@ async def manga_cmd(client: Client, message: Message, mdata: dict):
         await client.send_photo(gid, failed_pic, caption=finals_, reply_markup=buttons)
 
 
-@app.on_message(
+@on_message(
     filters.command(["character", f"character{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 @control_user
@@ -3195,7 +3186,7 @@ async def character_cmd(client: Client, message: Message, mdata: dict):
         await client.send_photo(gid, failed_pic, caption=cap_text, reply_markup=buttons)
 
 
-@app.on_message(
+@on_message(
     filters.command(["anilist", f"anilist{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 @control_user
@@ -3261,7 +3252,7 @@ async def anilist_cmd(client: Client, message: Message, mdata: dict):
         await client.send_photo(gid, failed_pic, caption=msg, reply_markup=buttons)
 
 
-@app.on_message(filters.command(["top", f"top{BOT_USERNAME}"], prefixes=PREFIX_HANDLER))
+@on_message(filters.command(["top", f"top{BOT_USERNAME}"], prefixes=PREFIX_HANDLER))
 @control_user
 async def top_tags_cmd(client: Client, message: Message, mdata: dict):
     query = mdata["text"].split(" ", 1)
@@ -3288,7 +3279,7 @@ async def top_tags_cmd(client: Client, message: Message, mdata: dict):
     )
 
 
-@app.on_message(
+@on_message(
     filters.command(["studio", f"studio{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 @control_user
@@ -3328,7 +3319,7 @@ async def studio_cmd(client: Client, message: Message, mdata: dict):
     await client.send_message(gid, msg, reply_markup=buttons if buttons != "" else None)
 
 
-@app.on_message(
+@on_message(
     filters.command(["airing", f"airing{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 @control_user
@@ -3405,7 +3396,7 @@ Subsplease updates will toggle notifications about release of animes on subsplea
 Click Headlines button to enable headlines. You can choose from given sources"""
 
 
-@app.on_message(
+@on_message(
     ~filters.private
     & filters.command(
         ["anisettings", f"anisettings{BOT_USERNAME}"], prefixes=PREFIX_HANDLER
@@ -3492,7 +3483,7 @@ async def settings_cmd(client: Client, message: Message, mdata: dict):
         )
 
 
-@app.on_message(
+@on_message(
     filters.command(["browse", f"browse{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 @control_user
@@ -3532,7 +3523,7 @@ async def browse_cmd(client: Client, message: Message, mdata: dict):
     )
 
 
-@app.on_message(
+@on_message(
     filters.command(
         ["gettags", f"gettags{BOT_USERNAME}", "getgenres", f"getgenres{BOT_USERNAME}"],
         prefixes=PREFIX_HANDLER,
@@ -3556,7 +3547,7 @@ async def list_tags_genres_cmd(client, message: Message, mdata: dict):
     await message.reply_text(msg)
 
 
-@app.on_callback_query(filters.regex(pattern=r"page_(.*)"))
+@on_callback(filters.regex(pattern=r"page_(.*)"))
 @check_user
 async def page_btn(client: Client, cq: CallbackQuery, cdata: dict):
     kek, media, query, page, auth, user = cq.data.split("_")
@@ -3650,7 +3641,7 @@ This material is marked 18+ and not allowed in this group""",
     await cq.answer()
 
 
-@app.on_callback_query(filters.regex(pattern=r"pgstudio_(.*)"))
+@on_callback(filters.regex(pattern=r"pgstudio_(.*)"))
 @check_user
 async def studio_pg_btn(client: Client, cq: CallbackQuery, cdata: dict):
     kek, page, qry, auth, user = cdata["data"].split("_")
@@ -3670,7 +3661,7 @@ async def studio_pg_btn(client: Client, cq: CallbackQuery, cdata: dict):
     await cq.message.edit_text(msg, reply_markup=buttons)
 
 
-@app.on_callback_query(filters.regex(pattern=r"stuani_(.*)"))
+@on_callback(filters.regex(pattern=r"stuani_(.*)"))
 @check_user
 async def studio_ani_btn(client: Client, cq: CallbackQuery, cdata: dict):
     kek, page, id_, rp, qry, auth, user = cdata["data"].split("_")
@@ -3686,7 +3677,7 @@ async def studio_ani_btn(client: Client, cq: CallbackQuery, cdata: dict):
     await cq.message.edit_text(msg, reply_markup=buttons)
 
 
-@app.on_callback_query(filters.regex(pattern=r"btn_(.*)"))
+@on_callback(filters.regex(pattern=r"btn_(.*)"))
 @check_user
 async def anime_btn(client: Client, cq: CallbackQuery, cdata: dict):
     await cq.answer()
@@ -3716,7 +3707,7 @@ async def anime_btn(client: Client, cq: CallbackQuery, cdata: dict):
         )
 
 
-@app.on_callback_query(filters.regex(pattern=r"topanimu_(.*)"))
+@on_callback(filters.regex(pattern=r"topanimu_(.*)"))
 @check_user
 async def top_tags_btn(client: Client, cq: CallbackQuery, cdata: dict):
     await cq.answer()
@@ -3726,7 +3717,7 @@ async def top_tags_btn(client: Client, cq: CallbackQuery, cdata: dict):
     await cq.message.edit_text(msg, reply_markup=buttons)
 
 
-@app.on_callback_query(filters.regex(pattern=r"settogl_(.*)"))
+@on_callback(filters.regex(pattern=r"settogl_(.*)"))
 async def nsfw_toggle_btn(client: Client, cq: CallbackQuery):
     cus = cq.from_user.id
     gid = cq.data.split("_").pop()
@@ -3827,7 +3818,7 @@ async def nsfw_toggle_btn(client: Client, cq: CallbackQuery):
     await cq.edit_message_reply_markup(reply_markup=btns)
 
 
-@app.on_callback_query(filters.regex(pattern=r"myacc_(.*)"))
+@on_callback(filters.regex(pattern=r"myacc_(.*)"))
 @check_user
 async def flex_btn(client: Client, cq: CallbackQuery, cdata: dict):
     await cq.answer()
@@ -3850,7 +3841,7 @@ async def flex_btn(client: Client, cq: CallbackQuery, cdata: dict):
         )
 
 
-@app.on_callback_query(filters.regex(pattern=r"myfavs_(.*)"))
+@on_callback(filters.regex(pattern=r"myfavs_(.*)"))
 @check_user
 async def list_favourites_btn(client: Client, cq: CallbackQuery, cdata: dict):
     await cq.answer()
@@ -3915,7 +3906,7 @@ async def list_favourites_btn(client: Client, cq: CallbackQuery, cdata: dict):
         )
 
 
-@app.on_callback_query(filters.regex(pattern=r"myfavqry_(.*)"))
+@on_callback(filters.regex(pattern=r"myfavqry_(.*)"))
 @check_user
 async def favourites_btn(client: Client, cq: CallbackQuery, cdata: dict):
     await cq.answer()
@@ -3938,7 +3929,7 @@ async def favourites_btn(client: Client, cq: CallbackQuery, cdata: dict):
         )
 
 
-@app.on_callback_query(filters.regex(pattern=r"getusrbc_(.*)"))
+@on_callback(filters.regex(pattern=r"getusrbc_(.*)"))
 @check_user
 async def get_user_back_btn(client: Client, cq: CallbackQuery, cdata: dict):
     await cq.answer()
@@ -3960,7 +3951,7 @@ async def get_user_back_btn(client: Client, cq: CallbackQuery, cdata: dict):
         )
 
 
-@app.on_callback_query(filters.regex(pattern=r"fav_(.*)"))
+@on_callback(filters.regex(pattern=r"fav_(.*)"))
 @check_user
 async def toggle_favourites_btn(client: Client, cq: CallbackQuery, cdata: dict):
     query = cdata["data"].split("_")
@@ -4089,7 +4080,7 @@ async def toggle_favourites_btn(client: Client, cq: CallbackQuery, cdata: dict):
         )
 
 
-@app.on_callback_query(filters.regex(pattern=r"^(lsadd|lsupdt)_(.*)"))
+@on_callback(filters.regex(pattern=r"^(lsadd|lsupdt)_(.*)"))
 @check_user
 async def list_update_anilist_btn(client: Client, cq: CallbackQuery, cdata: dict):
     stts_ls = ["COMPLETED", "CURRENT", "PLANNING", "DROPPED", "PAUSED", "REPEATING"]
@@ -4127,9 +4118,7 @@ async def list_update_anilist_btn(client: Client, cq: CallbackQuery, cdata: dict
     await cq.answer()
 
 
-@app.on_callback_query(
-    filters.regex(pattern=r"browse_(upcoming|trending|popular)_(.*)")
-)
+@on_callback(filters.regex(pattern=r"browse_(upcoming|trending|popular)_(.*)"))
 @check_user
 async def browse_btn(client: Client, cq: CallbackQuery, cdata: dict):
     query = cdata["data"].split("_")
@@ -4164,7 +4153,7 @@ async def browse_btn(client: Client, cq: CallbackQuery, cdata: dict):
     await cq.answer()
 
 
-@app.on_callback_query(filters.regex(pattern=r"^(lsas|lsus|dlt)_(.*)"))
+@on_callback(filters.regex(pattern=r"^(lsas|lsus|dlt)_(.*)"))
 @check_user
 async def update_anilist_btn(client: Client, cq: CallbackQuery, cdata: dict):
     query = cdata["data"].split("_")
@@ -4315,7 +4304,7 @@ async def update_anilist_btn(client: Client, cq: CallbackQuery, cdata: dict):
         )
 
 
-@app.on_callback_query(filters.regex(pattern=r"^(desc|ls|char)_(.*)"))
+@on_callback(filters.regex(pattern=r"^(desc|ls|char)_(.*)"))
 @check_user
 async def additional_info_btn(client: Client, cq: CallbackQuery, cdata: dict):
     q = cdata["data"].split("_")
@@ -4432,7 +4421,7 @@ async def additional_info_btn(client: Client, cq: CallbackQuery, cdata: dict):
     await cq.answer()
 
 
-@app.on_callback_query(filters.regex(pattern=r"lsc_(.*)"))
+@on_callback(filters.regex(pattern=r"lsc_(.*)"))
 @check_user
 async def featured_in_btn(client: Client, cq: CallbackQuery, cdata: dict):
     kek, idm, qry, pg, auth, usr = cdata["data"].split("_")
@@ -4491,7 +4480,7 @@ async def featured_in_btn(client: Client, cq: CallbackQuery, cdata: dict):
         )
 
 
-@app.on_callback_query(filters.regex(pattern=r"lsc(a|m)_(.*)"))
+@on_callback(filters.regex(pattern=r"lsc(a|m)_(.*)"))
 @check_user
 async def featured_in_switch_btn(client: Client, cq: CallbackQuery, cdata: dict):
     req, idm, reqpg, qry, pg, auth, user = cdata["data"].split("_")
@@ -4578,7 +4567,7 @@ Auto Unpin can be customized, click on the button to see available options
 """
 
 
-@app.on_callback_query(filters.regex(pattern=r"headlines_(.*)"))
+@on_callback(filters.regex(pattern=r"headlines_(.*)"))
 async def headlines_btn(client: Client, cq: CallbackQuery):
     cus = cq.from_user.id
     qry = cq.data.split("_")[1]
@@ -4712,7 +4701,7 @@ TIMES = {
 }
 
 
-@app.on_callback_query(filters.regex(pattern=r"anpin_(.*)"))
+@on_callback(filters.regex(pattern=r"anpin_(.*)"))
 async def auto_unpin(client: Client, cq: CallbackQuery):
     cus = cq.from_user.id
     qry = cq.data.split("_")[1]
@@ -4803,7 +4792,7 @@ async def auto_unpin(client: Client, cq: CallbackQuery):
 BULLETS = ["➤", "•", "⚬", "▲", "▸", "△", "⋟", "»", "None"]
 
 
-@app.on_callback_query(filters.regex(pattern=r"cui_(.*)"))
+@on_callback(filters.regex(pattern=r"cui_(.*)"))
 async def change_ui_btn(client: Client, cq: CallbackQuery):
     cus = cq.from_user.id
     qry = cq.data.split("_")[1]
@@ -4872,49 +4861,49 @@ Selected text case in this group: {cs}"""
     )
 
 
-@app.on_edited_message(
+@on_edited_message(
     filters.command(["anime", f"anime{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 async def anime_edit_cmd(client: app, message: Message):
     await anime_cmd(client, message)
 
 
-@app.on_edited_message(
+@on_edited_message(
     filters.command(["manga", f"manga{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 async def manga_edit_cmd(client: app, message: Message):
     await manga_cmd(client, message)
 
 
-@app.on_edited_message(
+@on_edited_message(
     filters.command(["character", f"character{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 async def character_edit_cmd(client: app, message: Message):
     await character_cmd(client, message)
 
 
-@app.on_edited_message(
+@on_edited_message(
     filters.command(["anilist", f"anilist{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 async def anilist_edit_cmd(client: app, message: Message):
     await anilist_cmd(client, message)
 
 
-@app.on_edited_message(
+@on_edited_message(
     filters.command(["top", f"top{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 async def top_edit_cmd(client: app, message: Message):
     await top_tags_cmd(client, message)
 
 
-@app.on_edited_message(
+@on_edited_message(
     filters.command(["airing", f"airing{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 async def airing_edit_cmd(client: app, message: Message):
     await airing_cmd(client, message)
 
 
-@app.on_edited_message(
+@on_edited_message(
     ~filters.private
     & filters.command(
         ["anisettings", f"anisettings{BOT_USERNAME}"], prefixes=PREFIX_HANDLER
@@ -4924,14 +4913,14 @@ async def settings_edit_cmd(client: app, message: Message):
     await settings_cmd(client, message)
 
 
-@app.on_edited_message(
+@on_edited_message(
     filters.command(["browse", f"browse{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 async def browse_edit_cmd(client: app, message: Message):
     await browse_cmd(client, message)
 
 
-@app.on_edited_message(
+@on_edited_message(
     filters.command(
         ["gettags", f"gettags{BOT_USERNAME}", "getgenres", f"getgenres{BOT_USERNAME}"],
         prefixes=PREFIX_HANDLER,
@@ -4941,14 +4930,14 @@ async def tags_genres_edit_cmd(client: app, message: Message):
     await list_tags_genres_cmd(client, message)
 
 
-@app.on_message(
+@on_message(
     filters.command(["studio", f"studio{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 async def studio_edit_cmd(client: Client, message: Message):
     await studio_cmd(client, message)
 
 
-@app.on_message(
+@on_message(
     filters.command(["schedule", f"schedule{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 @control_user
@@ -4967,7 +4956,7 @@ async def get_schuled(client: Client, message: Message, mdata: dict):
     await x.edit_text(msg[0], reply_markup=buttons)
 
 
-@app.on_callback_query(filters.regex(pattern=r"sched_(.*)"))
+@on_callback(filters.regex(pattern=r"sched_(.*)"))
 @check_user
 async def ns_(client: app, cq: CallbackQuery, cdata: dict):
     kek, day, user = cdata["data"].split("_")
@@ -4977,16 +4966,14 @@ async def ns_(client: app, cq: CallbackQuery, cdata: dict):
     await cq.answer()
 
 
-@app.on_edited_message(
+@on_edited_message(
     filters.command(["schedule", f"schedule{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 async def get_schuled_edit(client: Client, message: Message):
     await get_schuled(client, message)
 
 
-@app.on_message(
-    filters.command(["watch", f"watch{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
-)
+@on_message(filters.command(["watch", f"watch{BOT_USERNAME}"], prefixes=PREFIX_HANDLER))
 @control_user
 async def get_watch_order(client: Client, message: Message, mdata: dict):
     """Get List of Scheduled Anime"""
@@ -5022,7 +5009,7 @@ async def get_watch_order(client: Client, message: Message, mdata: dict):
     )
 
 
-@app.on_callback_query(filters.regex(pattern=r"watch_(.*)"))
+@on_callback(filters.regex(pattern=r"watch_(.*)"))
 @check_user
 async def watch_(client: app, cq: CallbackQuery, cdata: dict):
     kek, id_, qry, req, user = cdata["data"].split("_")
@@ -5082,7 +5069,7 @@ async def watch_(client: app, cq: CallbackQuery, cdata: dict):
     await cq.answer()
 
 
-@app.on_callback_query(filters.regex(pattern=r"wol_(.*)"))
+@on_callback(filters.regex(pattern=r"wol_(.*)"))
 @check_user
 async def wls(client: app, cq: CallbackQuery, cdata: dict):
     kek, qry, user = cdata["data"].split("_")
@@ -5105,14 +5092,14 @@ async def wls(client: app, cq: CallbackQuery, cdata: dict):
     await cq.answer()
 
 
-@app.on_edited_message(
+@on_edited_message(
     filters.command(["watch", f"watch{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 async def get_watch_order_edit(client: Client, message: Message):
     await get_watch_order(client, message)
 
 
-@app.on_message(
+@on_message(
     filters.command(["fillers", f"fillers{BOT_USERNAME}"], prefixes=PREFIX_HANDLER)
 )
 @control_user
@@ -5167,7 +5154,7 @@ async def fillers_cmd(client: app, message: Message, mdata: dict):
     )
 
 
-@app.on_callback_query(filters.regex(pattern=r"fill_(.*)"))
+@on_callback(filters.regex(pattern=r"fill_(.*)"))
 @check_user
 async def filler_btn(client: app, cq: CallbackQuery, cdata: dict):
     parts = cdata["data"].split("_")
@@ -5195,7 +5182,7 @@ async def filler_btn(client: app, cq: CallbackQuery, cdata: dict):
     await cq.answer()
 
 
-@app.on_message(filters.command("animequotes"))
+@on_message(filters.command("animequotes"))
 async def animequotes(client, message):
     keyboard = [
         [
@@ -5210,7 +5197,7 @@ async def animequotes(client, message):
     )
 
 
-@app.on_callback_query(filters.regex("changek_quote"))
+@on_callback(filters.regex("changek_quote"))
 async def changek_quote(client, callback_query):
     keyboard = [
         [
