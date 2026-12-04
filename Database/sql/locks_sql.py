@@ -234,6 +234,14 @@ class ChatLocks:
 # is the common case, so an absent chat is cached as None rather than left to be
 # looked up again for every message.
 PERM_CACHE: dict[str, ChatLocks | None] = {}
+# Allowlist items are read for every message that trips a lock. They change
+# rarely, so they are cached like the locks and invalidated on every write.
+ALLOW_CACHE: dict[tuple[str, str], frozenset[str]] = {}
+
+
+def cached_locks(chat_id):
+    """The preloaded lock state, with no unit of work and no query."""
+    return PERM_CACHE.get(str(chat_id))
 
 
 def _cache_permissions(chat_id, locks):
@@ -368,6 +376,13 @@ def __load_locks_cache():
             PERM_CACHE.clear()
             for row in rows:
                 PERM_CACHE[row.chat_id] = ChatLocks.from_row(row)
+        allowed = SESSION.scalars(select(AllowedItem)).all()
+        with PERM_LOCK:
+            ALLOW_CACHE.clear()
+            for row in allowed:
+                ALLOW_CACHE.setdefault((row.chat_id, row.lockable), set()).add(row.item)
+            for key, items in list(ALLOW_CACHE.items()):
+                ALLOW_CACHE[key] = frozenset(items)
     except Exception:
         pass
     finally:
@@ -380,6 +395,7 @@ def allow_item(chat_id, lockable, item):
     with PERM_LOCK:
         SESSION.merge(AllowedItem(str(chat_id), lockable, str(item).lower()))
         SESSION.commit()
+    ALLOW_CACHE.pop((str(chat_id), lockable), None)
 
 
 @unit_of_work_guard
@@ -389,6 +405,7 @@ def unallow_item(chat_id, lockable, item):
         if row:
             SESSION.delete(row)
             SESSION.commit()
+    ALLOW_CACHE.pop((str(chat_id), lockable), None)
 
 
 @unit_of_work_guard
@@ -399,6 +416,8 @@ def rmallow_all(chat_id):
         ).all():
             SESSION.delete(row)
         SESSION.commit()
+    for key in [key for key in ALLOW_CACHE if key[0] == str(chat_id)]:
+        ALLOW_CACHE.pop(key, None)
 
 
 @unit_of_work_guard
@@ -418,18 +437,25 @@ def list_allowed(chat_id):
 @unit_of_work_guard
 def allowed_for(chat_id, lockable):
     """The item list for one locktype, as a set for fast membership checks."""
-    try:
-        return {
-            row.item
-            for row in SESSION.scalars(
-                select(AllowedItem).where(
-                    AllowedItem.chat_id == str(chat_id),
-                    AllowedItem.lockable == lockable,
-                )
-            ).all()
-        }
-    finally:
-        SESSION.close()
+    key = (str(chat_id), lockable)
+    with PERM_LOCK:
+        cached = ALLOW_CACHE.get(key)
+        if cached is not None:
+            return cached
+        try:
+            items = frozenset(
+                row.item
+                for row in SESSION.scalars(
+                    select(AllowedItem).where(
+                        AllowedItem.chat_id == str(chat_id),
+                        AllowedItem.lockable == lockable,
+                    )
+                ).all()
+            )
+        finally:
+            SESSION.close()
+        ALLOW_CACHE[key] = items
+        return items
 
 
 @unit_of_work_guard

@@ -26,6 +26,7 @@ from Mikobot.plugins.helper_funcs.alternate import (
 )
 from Mikobot.plugins.helper_funcs.chat_status import (
     check_admin,
+    get_chat_administrators,
     granted,
     is_bot_admin,
     is_user_admin,
@@ -828,31 +829,15 @@ async def _apply_custom_lock_action(client, chat, user, message, stored, lockabl
 async def del_lockables(client, message: Message):
     chat = message.chat
     user = message.from_user
-    # Both reads run on a worker thread: this handler fires on every group
-    # message, and a query on the event loop stalls every other update.
-    locks = await asyncio.to_thread(sql.get_locks, chat.id)
+    # The locks and allowlist are preloaded at start and kept in memory by
+    # locks_sql, so this stays a dict read on the message path.
+    locks = sql.cached_locks(chat.id)
     if not locks or not any(getattr(locks, lockable, False) for lockable in LOCK_TYPES):
         return
     if not user and not message.sender_chat:
         return
-    # Fast path: check whether the message triggers any active lock before
-    # asking Telegram whether this bot may delete, or checking admin/approved status.
-    if not any(
-        _message_matches_lock(lockable, filter, locks, message)
-        for lockable, filter in LOCK_TYPES.items()
-    ):
-        return
-    try:
-        bot_member = await client.get_chat_member(chat.id, client.me.id)
-    except RPCError:
-        return
-    if not granted(bot_member, "can_delete_messages"):
-        return
-    if user:
-        if await is_user_admin(chat, user.id):
-            return
-        if await asyncio.to_thread(is_approved, chat.id, user.id):
-            return
+    # Compute the match once: it decides both whether to act and which warning
+    # to send.
     matched = next(
         (
             name
@@ -863,6 +848,14 @@ async def del_lockables(client, message: Message):
     )
     if matched is None:
         return
+    bot_member = (await get_chat_administrators(chat.id, client)).get(client.me.id)
+    if not granted(bot_member, "can_delete_messages"):
+        return
+    if user:
+        if await is_user_admin(chat, user.id):
+            return
+        if await asyncio.to_thread(is_approved, chat.id, user.id):
+            return
     stored = await asyncio.to_thread(sql.get_lock_action, chat.id, matched)
     if stored and user:
         await _apply_custom_lock_action(client, chat, user, message, stored, matched)
