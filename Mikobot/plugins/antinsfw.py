@@ -6,6 +6,7 @@ import threading
 import time
 import uuid
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from pyrogram import filters
@@ -34,8 +35,15 @@ DELETE_WARNING_INTERVAL = 600
 MIN_THUMB_SIZE = 256
 # One ONNX session already spreads over several cores; more than two at once
 # only thrashes the CPU during a media burst.
-SCAN_SLOTS = asyncio.Semaphore(max(1, min(2, (os.cpu_count() or 2) // 2)))
-# Videos without a usable thumbnail are sampled at several points: a single
+SCAN_WORKERS = max(1, min(2, (os.cpu_count() or 2) // 2))
+SCAN_SLOTS = asyncio.Semaphore(SCAN_WORKERS)
+# Classification runs on its own pool: it is CPU-bound, and the default
+# executor is what every database helper in the bot waits on.
+_NSFW_POOL = ThreadPoolExecutor(max_workers=SCAN_WORKERS, thread_name_prefix="nsfw-scan")
+# Downloads sit in front of the classifier. Without their own limit a media
+# burst starts one Telegram download per message, and each one holds a temp
+# file until the classifier gets to it.
+DOWNLOAD_SLOTS = asyncio.Semaphore(4)# Videos without a usable thumbnail are sampled at several points: a single
 # first frame misses content that appears later.
 VIDEO_SAMPLE_FRAMES = 4
 VIDEO_SAMPLE_WINDOW = 60
@@ -115,7 +123,8 @@ def _classify_sync(targets):
 async def _scan(target):
     targets = target if isinstance(target, (list, tuple)) else [target]
     async with SCAN_SLOTS:
-        return await asyncio.to_thread(_classify_sync, targets)
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(_NSFW_POOL, _classify_sync, targets)
 
 
 def _unlink(path) -> None:
@@ -461,16 +470,19 @@ async def scan_media(client, message, media=None):
     result = get_cached_result(cache_key)
     if result is not None:
         return result
-    target = await prepare_scan_file(client, message, media=(file_id, media_type))
-    if not target:
-        return None
-    try:
-        result = await _scan(target)
-        set_cached_result(cache_key, result)
-        return result
-    finally:
-        if isinstance(target, (str, Path)):
-            _unlink(target)
+    # The slot covers download and classification: a queue of finished
+    # downloads waiting for the classifier would keep temp files on disk.
+    async with DOWNLOAD_SLOTS:
+        target = await prepare_scan_file(client, message, media=(file_id, media_type))
+        if not target:
+            return None
+        try:
+            result = await _scan(target)
+            set_cached_result(cache_key, result)
+            return result
+        finally:
+            if isinstance(target, (str, Path)):
+                _unlink(target)
 
 
 @on_message(
