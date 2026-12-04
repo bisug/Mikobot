@@ -52,6 +52,20 @@ from Mikobot.utils.filters import GROUPS
 from Mikobot.utils.parser import escape_markdown, mention_html
 from Mikobot.utils.rich import build_rich_card, code_list_items
 
+_TRIGGER_PATTERNS: dict[str, re.Pattern[str]] = {}
+
+
+def _trigger_pattern(keyword: str) -> re.Pattern[str]:
+    """The word-boundary pattern for one filter trigger, compiled once."""
+    pattern = _TRIGGER_PATTERNS.get(keyword)
+    if pattern is None:
+        pattern = re.compile(
+            r"( |^|[^\w])" + re.escape(keyword) + r"( |$|[^\w])", re.IGNORECASE
+        )
+        _TRIGGER_PATTERNS[keyword] = pattern
+    return pattern
+
+
 VALID_WELCOME_FORMATTERS = (
     "first",
     "last",
@@ -332,8 +346,7 @@ async def reply_filter(client, message: Message):
 
     chat_filters = sql.get_chat_triggers(chat.id)
     for keyword in chat_filters:
-        pattern = r"( |^|[^\w])" + re.escape(keyword) + r"( |$|[^\w])"
-        if re.search(pattern, to_match, flags=re.IGNORECASE):
+        if _trigger_pattern(keyword).search(to_match):
             if MessageHandlerChecker.check_user(message.from_user.id):
                 return
             filt = await asyncio.to_thread(sql.get_filter, chat.id, keyword)
