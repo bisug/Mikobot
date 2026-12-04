@@ -40,6 +40,7 @@ class Registration:
     filters: Any
     handler: Any
     chained: bool
+    commands: tuple[frozenset[str], frozenset[str], bool] | None = None
 
     async def matches(self, client, update) -> bool:
         for one in self.filters:
@@ -50,6 +51,46 @@ class Registration:
             if not result:
                 return False
         return True
+
+
+def _command_guard(filters) -> tuple[frozenset[str], frozenset[str], bool] | None:
+    """The command names a registration is restricted to, when it is one.
+
+    Filters are ANDed, so one command filter is enough to rule the whole
+    registration out for a message that does not name one of its commands.
+    """
+    for one in filters:
+        commands = getattr(one, "commands", None)
+        prefixes = getattr(one, "prefixes", None)
+        if commands and prefixes is not None:
+            return (
+                frozenset(commands),
+                frozenset(prefixes),
+                bool(getattr(one, "case_sensitive", False)),
+            )
+    return None
+
+
+def _command_misses(guard, update) -> bool:
+    """True only when the command filter would certainly return False.
+
+    A miss skips the real filter; anything uncertain falls through to it, so a
+    parse difference can never lose a command.
+    """
+    commands, prefixes, case_sensitive = guard
+    text = getattr(update, "text", None) or getattr(update, "caption", None)
+    if not isinstance(text, str) or not text:
+        return False
+    token = text.split(maxsplit=1)[0]
+    for prefix in prefixes:
+        if token.startswith(prefix):
+            name = token[len(prefix) :].split("@", 1)[0]
+            break
+    else:
+        return True
+    if not case_sensitive:
+        name = name.lower()
+    return name not in commands
 
 
 class Registry:
@@ -64,7 +105,7 @@ class Registry:
         self.chat_member_updates: list[Registration] = []
 
     def add(self, bucket, filters, handler, chained: bool) -> None:
-        bucket.append(Registration(filters, handler, chained))
+        bucket.append(Registration(filters, handler, chained, _command_guard(filters)))
 
     async def run(self, bucket, client, update) -> None:
         """Run every matching handler, stopping at the one that does not chain.
@@ -74,6 +115,10 @@ class Registry:
         """
         with correlation_scope(f"{type(update).__name__}:{getattr(update, 'id', '')}"):
             for registration in bucket:
+                if registration.commands and _command_misses(
+                    registration.commands, update
+                ):
+                    continue
                 try:
                     if not await registration.matches(client, update):
                         continue
