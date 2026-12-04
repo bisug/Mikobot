@@ -66,10 +66,10 @@ def test_env_int_parser():
     os.environ.pop("_TEST_INT", None)
 
 
-def test_activity_log_enabled_by_default():
+def test_activity_log_is_off_by_default():
     import Mikobot
 
-    assert Mikobot.ACTIVITY_LOG is True
+    assert Mikobot.ACTIVITY_LOG is False
 
 
 def test_entity_label():
