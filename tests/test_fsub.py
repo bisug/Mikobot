@@ -48,6 +48,7 @@ async def test_fsub_unsubscribed_user_is_muted_and_stops_propagation():
             "Database.sql.fsub_sql.fs_settings", return_value={"channel": "TestChannel"}
         ),
         patch("Mikobot.plugins.fsub.participant_check", return_value=False),
+        patch("Mikobot.plugins.fsub.is_user_admin", return_value=False),
         patch("Mikobot.plugins.fsub.has_restrict_rights", return_value=True),
         pytest.raises(StopPropagation),
     ):

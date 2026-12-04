@@ -1,3 +1,4 @@
+import asyncio
 from time import perf_counter
 
 from cachetools import TTLCache
@@ -11,17 +12,25 @@ from Mikobot import BOT_ID, OWNER_ID, app
 from Mikobot import DRAGONS as DEVS
 from Mikobot.events import on_callback, on_message, register
 from Mikobot.logger import LOGGER
+from Mikobot.plugins.helper_funcs.chat_status import is_user_admin
 from Mikobot.utils.can_restrict import has_restrict_rights
 
 F_SUBSCRIBE_COMMAND = r"/(fsub|Fsub|forcesubscribe|Forcesub|forcesub|Forcesubscribe)"
 FORCESUBSCRIBE_ON = {"on", "yes", "y"}
 FORCESUBSCRIBE_OFF = {"off", "no", "n"}
 BOT_PRIVILEGE_CACHE = TTLCache(maxsize=10_000, ttl=600, timer=perf_counter)
+# Channel membership is read once per user per five minutes. Only "joined" is
+# cached: a user who left is checked again on the next message.
+PARTICIPANT_CACHE = TTLCache(maxsize=5_000, ttl=300, timer=perf_counter)
 
 
 async def participant_check(channel, user_id):
+    key = (channel, int(user_id))
+    if key in PARTICIPANT_CACHE:
+        return True
     try:
         await app.get_chat_member(channel, int(user_id))
+        PARTICIPANT_CACHE[key] = True
         return True
     except UserNotParticipant, ChatAdminRequired:
         return False
@@ -82,7 +91,7 @@ async def force_subscribe(message):
 
 @on_message(filters.group & filters.incoming, chained=True)
 async def force_subscribe_new_message(client, message):
-    settings = db.fs_settings(message.chat.id)
+    settings = await asyncio.to_thread(db.fs_settings, message.chat.id)
     if not settings:
         return
     if (
@@ -92,11 +101,8 @@ async def force_subscribe_new_message(client, message):
     ):
         return
     try:
-        sender = await client.get_chat_member(message.chat.id, message.from_user.id)
-        if sender.status in {ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR}:
+        if await is_user_admin(message.chat, message.from_user.id):
             return
-    except UserNotParticipant:
-        return
     except Exception:
         LOGGER.exception("Unable to check force-subscribe sender privileges")
         return
