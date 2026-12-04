@@ -192,6 +192,24 @@ def get_all_users():
 
 
 @unit_of_work_guard
+def get_all_user_ids():
+    """Every user id, without hydrating a row per user for a broadcast."""
+    try:
+        return SESSION.scalars(select(Users.user_id)).all()
+    finally:
+        SESSION.close()
+
+
+@unit_of_work_guard
+def get_all_chat_ids():
+    """Every chat id, without hydrating a row per chat for a broadcast."""
+    try:
+        return SESSION.scalars(select(Chats.chat_id)).all()
+    finally:
+        SESSION.close()
+
+
+@unit_of_work_guard
 def get_user_num_chats(user_id):
     try:
         return SESSION.scalar(

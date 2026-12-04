@@ -11,7 +11,6 @@ from pyrogram.types import Message
 
 import Database.sql.locale_sql as locale_sql
 import Database.sql.users_sql as sql
-from Database.sql.users_sql import get_all_users
 from Mikobot import BOT_ID, DEV_USERS, OWNER_ID
 from Mikobot.events import on_message
 from Mikobot.logger import LOGGER
@@ -80,8 +79,8 @@ async def broadcast_cmd(client: Client, message: Message):
     chatttt = 0
     uerror = 0
     cerror = 0
-    chats = await asyncio.to_thread(sql.get_all_chats) or []
-    users = await asyncio.to_thread(get_all_users)
+    chats = await asyncio.to_thread(sql.get_all_chat_ids) or []
+    users = await asyncio.to_thread(sql.get_all_user_ids) or []
 
     async def send_one(target_id):
         if message.reply_to_message:
@@ -114,9 +113,9 @@ async def broadcast_cmd(client: Client, message: Message):
         return sent, failed
 
     if "-user" in targets:
-        usersss, uerror = await fan_out([user.user_id for user in users])
+        usersss, uerror = await fan_out(users)
     if "-group" in targets:
-        chatttt, cerror = await fan_out([chat.chat_id for chat in chats])
+        chatttt, cerror = await fan_out(chats)
 
     await tex.edit_text(
         f"<b>Broadcast sent</b>\nUsers: <code>{usersss}</code>\nFailed users: <code>{uerror}</code>\nGroups: <code>{chatttt}</code>\nFailed groups: <code>{cerror}</code>"
@@ -146,7 +145,7 @@ async def get_user_id(username: str) -> int | None:
     return None
 
 
-USER_DB_CACHE = TTLCache(maxsize=10_000, ttl=300, timer=monotonic)
+USER_DB_CACHE = TTLCache(maxsize=10_000, ttl=1800, timer=monotonic)
 BOT_STATUS_CACHE = TTLCache(maxsize=10_000, ttl=600, timer=monotonic)
 USER_DB_LOCK = RLock()
 
