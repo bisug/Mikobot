@@ -16,7 +16,7 @@ dependencies = [
     "opennsfw-onnx==0.1.0",
     "pillow==13.0.0",
     "psutil==7.2.2",
-    "psycopg[binary,pool]==3.3.9",
+    "psycopg[binary,pool]==3.3.10",
     "pyjokes==0.8.3",
     "pyrate-limiter==4.6.0",
     "requests==2.34.2",
