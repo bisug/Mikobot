@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from pyrogram import filters
 from pyrogram.enums import ChatType, ParseMode
-from pyrogram.errors import ChatAdminRequired, RPCError, UserAdminInvalid
+from pyrogram.errors import ChatAdminRequired, RPCError
 from pyrogram.types import CallbackQuery, ChatPermissions, Message
 
 from Database.sql import antiflood_sql as sql
