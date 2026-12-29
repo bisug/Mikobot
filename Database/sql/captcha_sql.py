@@ -188,18 +188,25 @@ def reset_solved(chat_id, user_id) -> None:
 
 @unit_of_work_guard
 def migrate_chat(old_chat_id, new_chat_id) -> None:
+    old_key = str(old_chat_id)
+    new_key = str(new_chat_id)
+    if old_key == new_key:
+        return
     with SETTINGS_LOCK, SOLVED_LOCK:
-        settings = SESSION.get(CaptchaSettings, str(old_chat_id))
+        settings = SESSION.get(CaptchaSettings, old_key)
         if settings is not None:
-            if SESSION.get(CaptchaSettings, str(new_chat_id)) is not None:
+            if SESSION.get(CaptchaSettings, new_key) is not None:
                 SESSION.delete(settings)
             else:
-                settings.chat_id = str(new_chat_id)
+                settings.chat_id = new_key
                 SESSION.add(settings)
         for row in SESSION.scalars(
-            select(CaptchaSolved).where(CaptchaSolved.chat_id == str(old_chat_id))
+            select(CaptchaSolved).where(CaptchaSolved.chat_id == old_key)
         ).all():
-            SESSION.delete(row)
+            if SESSION.get(CaptchaSolved, (new_key, row.user_id)) is not None:
+                SESSION.delete(row)
+            else:
+                row.chat_id = new_key
         SESSION.commit()
-        _cache.pop(str(old_chat_id), None)
-        _cache.pop(str(new_chat_id), None)
+        _cache.pop(old_key, None)
+        _cache.pop(new_key, None)

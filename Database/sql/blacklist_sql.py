@@ -390,10 +390,31 @@ def __load_chat_settings_blacklists():
 
 @unit_of_work_guard
 def migrate_chat(old_chat_id, new_chat_id):
-    with BLACKLIST_FILTER_INSERTION_LOCK:
+    old_key = str(old_chat_id)
+    new_key = str(new_chat_id)
+    with BLACKLIST_FILTER_INSERTION_LOCK, BLACKLIST_SETTINGS_INSERTION_LOCK:
         chat_filters = SESSION.scalars(
-            select(BlackListFilters).where(BlackListFilters.chat_id == str(old_chat_id))
+            select(BlackListFilters).where(BlackListFilters.chat_id == old_key)
         ).all()
         for filt in chat_filters:
-            filt.chat_id = str(new_chat_id)
+            filt.chat_id = new_key
+
+        setting = SESSION.get(BlacklistSettings, old_key)
+        moved_setting = False
+        if setting is not None:
+            if SESSION.get(BlacklistSettings, new_key) is None:
+                setting.chat_id = new_key
+                moved_setting = True
+            else:
+                SESSION.delete(setting)
         SESSION.commit()
+
+        if old_key in CHAT_BLACKLISTS:
+            CHAT_BLACKLISTS[new_key] = CHAT_BLACKLISTS.pop(old_key)
+        else:
+            CHAT_BLACKLISTS.pop(old_key, None)
+
+        if moved_setting and old_key in CHAT_SETTINGS_BLACKLISTS:
+            CHAT_SETTINGS_BLACKLISTS[new_key] = CHAT_SETTINGS_BLACKLISTS.pop(old_key)
+        else:
+            CHAT_SETTINGS_BLACKLISTS.pop(old_key, None)

@@ -540,3 +540,70 @@ def test_statement_shapes_are_bounded():
     finally:
         STATEMENT_COUNTS.clear()
         STATEMENT_COUNTS.update(saved)
+
+
+def test_filter_urls_unique_index_includes_name():
+    source = (ROOT / "Database" / "sql" / "cust_filters_sql.py").read_text(
+        encoding="utf-8"
+    )
+    normalized = " ".join(source.split())
+    assert (
+        'ensure_index( "cust_filter_urls_uc", "cust_filter_urls", '
+        '"chat_id, keyword, name", unique=True )' in normalized
+    )
+    assert "_fix_button_unique_index" in source
+
+
+def test_parent_rows_flush_before_children_and_update_user_raises():
+    cases = [
+        ("users_sql.py", "update_user"),
+        ("notes_sql.py", "add_note_to_db"),
+        ("cust_filters_sql.py", "new_add_filter"),
+        ("welcome_sql.py", "set_custom_welcome"),
+        ("welcome_sql.py", "set_custom_gdbye"),
+    ]
+    for filename, function_name in cases:
+        source = (ROOT / "Database" / "sql" / filename).read_text(encoding="utf-8")
+        body = ast.unparse(_function(source, function_name))
+        assert "SESSION.flush()" in body, f"{filename}:{function_name} must flush"
+    users_source = (ROOT / "Database" / "sql" / "users_sql.py").read_text(
+        encoding="utf-8"
+    )
+    assert "except IntegrityError" not in users_source
+
+
+def test_remove_warn_clears_first_warn_when_count_reaches_zero():
+    source = (ROOT / "Database" / "sql" / "warns_sql.py").read_text(encoding="utf-8")
+    body = ast.unparse(_function(source, "remove_warn"))
+    reset = body.index("warned_user.first_warn_at = 0")
+    assert body.index("if warned_user.num_warns == 0:") < reset
+
+
+def test_migrations_move_settings_and_drop_old_cache_entries():
+    cases = {
+        "blacklist_sql.py": ("BlacklistSettings", "CHAT_SETTINGS_BLACKLISTS.pop"),
+        "blsticker_sql.py": ("StickerSettings", "CHAT_BLSTICK_BLACKLISTS.pop"),
+        "antiflood_sql.py": ("FloodSettings", "CHAT_FLOOD.pop"),
+        "log_channel_sql.py": ("LogChannelSettings", "CHANNELS.pop"),
+        "disable_sql.py": ("DISABLED.pop",),
+        "captcha_sql.py": ("row.chat_id = new_key", "_cache.pop"),
+    }
+    for filename, tokens in cases.items():
+        source = (ROOT / "Database" / "sql" / filename).read_text(encoding="utf-8")
+        for token in tokens:
+            assert token in source, f"{filename} migration missing {token}"
+
+
+def test_child_foreign_keys_cascade_chat_id_updates():
+    from Database.sql.cust_filters_sql import Buttons as FilterButtons
+    from Database.sql.notes_sql import Buttons as NoteButtons
+    from Database.sql.users_sql import ChatMembers
+    from Database.sql.welcome_sql import GoodbyeButtons, WelcomeButtons
+
+    assert next(iter(ChatMembers.__table__.c.chat.foreign_keys)).onupdate == "CASCADE"
+    for model in (NoteButtons, FilterButtons):
+        fk = next(iter(model.__table__.foreign_key_constraints))
+        assert fk.onupdate == "CASCADE"
+    for model in (WelcomeButtons, GoodbyeButtons):
+        fk = next(iter(model.__table__.c.chat_id.foreign_keys))
+        assert fk.onupdate == "CASCADE"

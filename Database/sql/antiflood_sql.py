@@ -228,7 +228,9 @@ def set_flood_timer(chat_id, amount, seconds):
         )
         SESSION.add(flood)
         SESSION.commit()
-    FLOOD_WINDOWS.pop((str(chat_id), None), None)
+    key_chat = str(chat_id)
+    for key in [key for key in FLOOD_WINDOWS if key[0] == key_chat]:
+        FLOOD_WINDOWS.pop(key, None)
     return int(amount), int(seconds)
 
 
@@ -330,14 +332,30 @@ def clear_flood_state(chat_id, user_id=None) -> None:
 
 @unit_of_work_guard
 def migrate_chat(old_chat_id, new_chat_id):
-    with INSERTION_FLOOD_LOCK:
-        flood = SESSION.get(FloodControl, str(old_chat_id))
-        if flood:
-            CHAT_FLOOD[str(new_chat_id)] = CHAT_FLOOD.get(str(old_chat_id), DEF_OBJ)
-            flood.chat_id = str(new_chat_id)
-            SESSION.commit()
+    old_key = str(old_chat_id)
+    new_key = str(new_chat_id)
+    with INSERTION_FLOOD_LOCK, INSERTION_FLOOD_SETTINGS_LOCK:
+        flood = SESSION.get(FloodControl, old_key)
+        moved_flood = False
+        if flood is not None:
+            if SESSION.get(FloodControl, new_key) is None:
+                flood.chat_id = new_key
+                moved_flood = True
+            else:
+                SESSION.delete(flood)
 
-        SESSION.close()
+        setting = SESSION.get(FloodSettings, old_key)
+        if setting is not None:
+            if SESSION.get(FloodSettings, new_key) is None:
+                setting.chat_id = new_key
+            else:
+                SESSION.delete(setting)
+        SESSION.commit()
+
+        if moved_flood and old_key in CHAT_FLOOD:
+            CHAT_FLOOD[new_key] = CHAT_FLOOD.pop(old_key)
+        else:
+            CHAT_FLOOD.pop(old_key, None)
 
 
 def __load_flood_settings():

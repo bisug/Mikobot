@@ -104,27 +104,35 @@ def add_note_to_db(chat_id, note_name, note_data, msgtype, buttons=None, file=No
     if not buttons:
         buttons = []
 
-    with NOTES_INSERTION_LOCK:
-        prev = SESSION.get(Notes, (str(chat_id), note_name))
-        if prev:
-            with BUTTONS_INSERTION_LOCK:
-                prev_buttons = SESSION.scalars(
-                    select(Buttons).where(
-                        Buttons.chat_id == str(chat_id),
-                        Buttons.note_name == note_name,
-                    )
-                ).all()
-                for btn in prev_buttons:
-                    SESSION.delete(btn)
-            SESSION.delete(prev)
-        note = Notes(
-            str(chat_id),
-            note_name,
-            note_data or "",
-            msgtype=msgtype.value,
-            file=file,
-        )
-        SESSION.add(note)
+    with NOTES_INSERTION_LOCK, BUTTONS_INSERTION_LOCK:
+        note = SESSION.get(Notes, (str(chat_id), note_name))
+        if note:
+            note.value = note_data or ""
+            note.msgtype = msgtype.value
+            note.file = file
+        else:
+            note = Notes(
+                str(chat_id),
+                note_name,
+                note_data or "",
+                msgtype=msgtype.value,
+                file=file,
+            )
+            SESSION.add(note)
+            # Flush the parent note before inserting its foreign-key children.
+            SESSION.flush()
+
+        prev_buttons = SESSION.scalars(
+            select(Buttons).where(
+                Buttons.chat_id == str(chat_id),
+                Buttons.note_name == note_name,
+            )
+        ).all()
+        for btn in prev_buttons:
+            SESSION.delete(btn)
+        # Flush deletes before inserting buttons that reuse the same names.
+        SESSION.flush()
+
         for b_name, url, same_line in buttons:
             SESSION.add(Buttons(chat_id, note_name, b_name, url, same_line))
         SESSION.commit()
@@ -218,18 +226,11 @@ def num_chats():
 
 @unit_of_work_guard
 def migrate_chat(old_chat_id, new_chat_id):
-    with NOTES_INSERTION_LOCK:
+    with NOTES_INSERTION_LOCK, BUTTONS_INSERTION_LOCK:
         chat_notes = SESSION.scalars(
             select(Notes).where(Notes.chat_id == str(old_chat_id))
         ).all()
         for note in chat_notes:
+            # The note_urls foreign key updates its rows on cascade.
             note.chat_id = str(new_chat_id)
-
-        with BUTTONS_INSERTION_LOCK:
-            chat_buttons = SESSION.scalars(
-                select(Buttons).where(Buttons.chat_id == str(old_chat_id))
-            ).all()
-            for btn in chat_buttons:
-                btn.chat_id = str(new_chat_id)
-
         SESSION.commit()

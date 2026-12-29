@@ -33,8 +33,8 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
     select,
+    update,
 )
-from sqlalchemy.exc import IntegrityError
 
 from Database.sql import BASE, SESSION, ensure_index, unit_of_work_guard
 
@@ -118,10 +118,7 @@ def update_user(user_id, username, chat_id=None, chat_name=None):
         user.username = username
 
     if not chat_id or not chat_name:
-        try:
-            SESSION.commit()
-        except IntegrityError:
-            SESSION.rollback()
+        SESSION.commit()
         return
 
     cid = str(chat_id)
@@ -132,6 +129,9 @@ def update_user(user_id, username, chat_id=None, chat_name=None):
     else:
         chat.chat_name = chat_name
 
+    # Flush the parent rows before inserting the membership that references them.
+    SESSION.flush()
+
     member = SESSION.scalars(
         select(ChatMembers.priv_chat_id).where(
             ChatMembers.chat == cid, ChatMembers.user == uid
@@ -141,10 +141,7 @@ def update_user(user_id, username, chat_id=None, chat_name=None):
         chat_member = ChatMembers(cid, uid)
         SESSION.add(chat_member)
 
-    try:
-        SESSION.commit()
-    except IntegrityError:
-        SESSION.rollback()
+    SESSION.commit()
 
 
 @unit_of_work_guard
@@ -233,15 +230,19 @@ def num_users():
 @unit_of_work_guard
 def migrate_chat(old_chat_id, new_chat_id):
     with INSERTION_LOCK:
-        chat = SESSION.get(Chats, str(old_chat_id))
+        old_cid = str(old_chat_id)
+        new_cid = str(new_chat_id)
+        chat = SESSION.get(Chats, old_cid)
         if chat:
-            chat.chat_id = str(new_chat_id)
-
-        chat_members = SESSION.scalars(
-            select(ChatMembers).where(ChatMembers.chat == str(old_chat_id))
-        ).all()
-        for member in chat_members:
-            member.chat = str(new_chat_id)
+            if SESSION.get(Chats, new_cid) is None:
+                # Updating the parent key cascades to chat_members in the database.
+                SESSION.execute(
+                    update(Chats)
+                    .where(Chats.chat_id == old_cid)
+                    .values(chat_id=new_cid)
+                )
+            else:
+                SESSION.delete(chat)
         SESSION.commit()
 
 

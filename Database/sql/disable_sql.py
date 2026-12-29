@@ -107,16 +107,18 @@ def num_disabled():
 
 @unit_of_work_guard
 def migrate_chat(old_chat_id, new_chat_id):
+    old_key = str(old_chat_id)
+    new_key = str(new_chat_id)
     with DISABLE_INSERTION_LOCK:
-        chats = SESSION.scalars(
-            select(Disable).where(Disable.chat_id == str(old_chat_id))
-        ).all()
+        chats = SESSION.scalars(select(Disable).where(Disable.chat_id == old_key)).all()
         for chat in chats:
-            chat.chat_id = str(new_chat_id)
+            chat.chat_id = new_key
             SESSION.add(chat)
 
-        if str(old_chat_id) in DISABLED:
-            DISABLED[str(new_chat_id)] = DISABLED.get(str(old_chat_id), set())
+        if old_key in DISABLED:
+            DISABLED[new_key] = DISABLED.pop(old_key)
+        else:
+            DISABLED.pop(old_key, None)
 
         SESSION.commit()
 

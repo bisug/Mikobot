@@ -216,10 +216,31 @@ def __load_chat_stickerset_blacklists():
 
 @unit_of_work_guard
 def migrate_chat(old_chat_id, new_chat_id):
-    with STICKERS_FILTER_INSERTION_LOCK:
+    old_key = str(old_chat_id)
+    new_key = str(new_chat_id)
+    with STICKERS_FILTER_INSERTION_LOCK, STICKSET_FILTER_INSERTION_LOCK:
         chat_filters = SESSION.scalars(
-            select(StickersFilters).where(StickersFilters.chat_id == str(old_chat_id))
+            select(StickersFilters).where(StickersFilters.chat_id == old_key)
         ).all()
         for filt in chat_filters:
-            filt.chat_id = str(new_chat_id)
+            filt.chat_id = new_key
+
+        setting = SESSION.get(StickerSettings, old_key)
+        moved_setting = False
+        if setting is not None:
+            if SESSION.get(StickerSettings, new_key) is None:
+                setting.chat_id = new_key
+                moved_setting = True
+            else:
+                SESSION.delete(setting)
         SESSION.commit()
+
+        if old_key in CHAT_STICKERS:
+            CHAT_STICKERS[new_key] = CHAT_STICKERS.pop(old_key)
+        else:
+            CHAT_STICKERS.pop(old_key, None)
+
+        if moved_setting and old_key in CHAT_BLSTICK_BLACKLISTS:
+            CHAT_BLSTICK_BLACKLISTS[new_key] = CHAT_BLSTICK_BLACKLISTS.pop(old_key)
+        else:
+            CHAT_BLSTICK_BLACKLISTS.pop(old_key, None)
