@@ -3,6 +3,7 @@ import html
 import re
 import unicodedata
 from datetime import datetime, timezone
+from functools import lru_cache
 
 from pyrogram import filters
 from pyrogram.enums import ChatType, ParseMode
@@ -44,6 +45,7 @@ def normalize_text(text: str) -> str:
     return text.strip().lower()
 
 
+@lru_cache(maxsize=4096)
 def _wildcard_pattern(trigger: str) -> str:
     """Translate blocklist modifiers into a regex body.
 
@@ -61,6 +63,7 @@ def _wildcard_pattern(trigger: str) -> str:
     return "".join(out)
 
 
+@lru_cache(maxsize=4096)
 def _base_pattern(trigger: str) -> re.Pattern:
     """Word-boundary match, or a prefix match when modifiers are present.
 
@@ -69,9 +72,10 @@ def _base_pattern(trigger: str) -> re.Pattern:
     deliberate substring pattern, and a boundary there would stop "bit?" from
     matching "bits".
     """
+    normalized = normalize_text(trigger)
     if "?" in trigger or "*" in trigger:
-        return re.compile(_wildcard_pattern(normalize_text(trigger)))
-    return re.compile(r"(?<![\w])" + re.escape(normalize_text(trigger)) + r"(?![\w])")
+        return re.compile(_wildcard_pattern(normalized))
+    return re.compile(r"(?<![\w])" + re.escape(normalized) + r"(?![\w])")
 
 
 # Typed triggers are stored as "type:payload" so one composite primary key can
@@ -196,17 +200,23 @@ def parse_add_arguments(text: str) -> tuple[list[str], str, str, str]:
     return items, reason, action, value
 
 
+@lru_cache(maxsize=2048)
+def _normalized_text(text: str) -> str:
+    return normalize_text(text)
+
+
 def matches_text(trigger: str, text: str) -> bool:
     """Whether a stored trigger fires against a message body."""
     kind, payload = parse_trigger(trigger)
-    target = normalize_text(text)
+    target = _normalized_text(text)
 
     if kind is None:
         return bool(_base_pattern(payload).search(target))
+    normalized_payload = _normalized_text(payload)
     if kind == "prefix":
-        return target.startswith(normalize_text(payload))
+        return target.startswith(normalized_payload)
     if kind == "exact":
-        return target.strip() == normalize_text(payload).strip()
+        return target.strip() == normalized_payload.strip()
     if kind == "lookalike":
         # Confusable shapes catch Cyrillic lookalikes and digit substitutions
         # that a literal comparison would sail straight past.

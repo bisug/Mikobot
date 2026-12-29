@@ -1,3 +1,4 @@
+﻿import asyncio
 from time import perf_counter
 
 from cachetools import TTLCache
@@ -11,25 +12,33 @@ from Mikobot import BOT_ID, OWNER_ID, app
 from Mikobot import DRAGONS as DEVS
 from Mikobot.events import on_callback, on_message, register
 from Mikobot.logger import LOGGER
+from Mikobot.plugins.helper_funcs.chat_status import get_chat_administrators
 from Mikobot.utils.can_restrict import has_restrict_rights
 
 F_SUBSCRIBE_COMMAND = r"/(fsub|Fsub|forcesubscribe|Forcesub|forcesub|Forcesubscribe)"
 FORCESUBSCRIBE_ON = {"on", "yes", "y"}
 FORCESUBSCRIBE_OFF = {"off", "no", "n"}
-BOT_PRIVILEGE_CACHE = TTLCache(maxsize=10_000, ttl=600, timer=perf_counter)
+MEMBERSHIP_CACHE = TTLCache(maxsize=20_000, ttl=45, timer=perf_counter)
 
 
-async def participant_check(channel, user_id):
+async def participant_check(client, channel, user_id, *, fresh: bool = False):
+    key = (str(channel).lower(), int(user_id))
+    if not fresh:
+        cached = MEMBERSHIP_CACHE.get(key)
+        if cached is not None:
+            return cached
     try:
-        await app.get_chat_member(channel, int(user_id))
+        await client.get_chat_member(channel, int(user_id))
+        MEMBERSHIP_CACHE[key] = True
         return True
     except UserNotParticipant, ChatAdminRequired:
+        MEMBERSHIP_CACHE[key] = False
         return False
     except Exception:
         LOGGER.exception(
             "Unable to check channel %s membership for user %s", channel, user_id
         )
-        return True
+        return False
 
 
 @register(pattern=rf"^{F_SUBSCRIBE_COMMAND} ?(.*)")
@@ -39,8 +48,9 @@ async def force_subscribe(message):
     if not message.from_user:
         return await message.reply_text("Only users can configure force subscribe.")
     if message.chat.type in {ChatType.GROUP, ChatType.SUPERGROUP}:
-        member = await app.get_chat_member(message.chat.id, message.from_user.id)
-        if member.status not in {
+        admins = await get_chat_administrators(message.chat.id)
+        member = admins.get(message.from_user.id)
+        if member is None or member.status not in {
             ChatMemberStatus.OWNER,
             ChatMemberStatus.ADMINISTRATOR,
         }:
@@ -52,7 +62,7 @@ async def force_subscribe(message):
     parts = message.text.split(None, 1)
     channel = parts[1] if len(parts) > 1 else None
     if not channel:
-        chat_db = db.fs_settings(message.chat.id)
+        chat_db = await asyncio.to_thread(db.fs_settings, message.chat.id)
         if not chat_db:
             await message.reply_text("Force subscribe is disabled in this chat.")
         else:
@@ -63,7 +73,8 @@ async def force_subscribe(message):
     if channel.lower() in FORCESUBSCRIBE_ON:
         return await message.reply_text("Please specify the channel username.")
     if channel.lower() in FORCESUBSCRIBE_OFF:
-        db.disapprove(message.chat.id)
+        await asyncio.to_thread(db.disapprove, message.chat.id)
+        BOT_PRIVILEGE_CACHE.pop(message.chat.id, None)
         return await message.reply_text("**Force subscribe is disabled.**")
     try:
         channel_entity = await app.get_chat(channel)
@@ -72,17 +83,17 @@ async def force_subscribe(message):
     username = getattr(channel_entity, "username", None)
     if not username or channel_entity.type != ChatType.CHANNEL:
         return await message.reply_text("That's not a valid channel.")
-    if not await participant_check(username, BOT_ID):
+    if not await participant_check(app, username, BOT_ID):
         return await message.reply_text(
             f"**Not an admin in the channel**\nThe bot is not an admin in the [channel](https://t.me/{username}). Add the bot as an admin to enable force subscribe."
         )
-    db.add_channel(message.chat.id, str(username))
+    await asyncio.to_thread(db.add_channel, message.chat.id, str(username))
     await message.reply_text(f"Force subscribe is enabled for @{username}.")
 
 
 @on_message(filters.group & filters.incoming, chained=True)
 async def force_subscribe_new_message(client, message):
-    settings = db.fs_settings(message.chat.id)
+    settings = await asyncio.to_thread(db.fs_settings, message.chat.id)
     if not settings:
         return
     if (
@@ -92,19 +103,26 @@ async def force_subscribe_new_message(client, message):
     ):
         return
     try:
-        sender = await client.get_chat_member(message.chat.id, message.from_user.id)
-        if sender.status in {ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR}:
+        admins = await get_chat_administrators(message.chat.id, client)
+        sender = admins.get(message.from_user.id)
+        if sender and sender.status in {
+            ChatMemberStatus.OWNER,
+            ChatMemberStatus.ADMINISTRATOR,
+        }:
             return
-    except UserNotParticipant:
-        return
+        if sender is None:
+            # Unknown member: only enforce when we can confirm they are not an admin.
+            # Admins are cached from chat member list; absent means regular member.
+            pass
     except Exception:
         LOGGER.exception("Unable to check force-subscribe sender privileges")
         return
     try:
-        if message.chat.id not in BOT_PRIVILEGE_CACHE:
-            bot = await client.get_chat_member(message.chat.id, BOT_ID)
-            BOT_PRIVILEGE_CACHE[message.chat.id] = has_restrict_rights(bot)
-        if not BOT_PRIVILEGE_CACHE[message.chat.id]:
+        bot_member = admins.get(getattr(client.me, "id", BOT_ID))
+        if bot_member is None:
+            admins = await get_chat_administrators(message.chat.id, client)
+            bot_member = admins.get(getattr(client.me, "id", BOT_ID))
+        if not bot_member or not has_restrict_rights(bot_member):
             return
     except Exception:
         LOGGER.exception(
@@ -113,7 +131,7 @@ async def force_subscribe_new_message(client, message):
         )
         return
     channel = settings["channel"]
-    if await participant_check(channel, message.from_user.id):
+    if await participant_check(client, channel, message.from_user.id):
         return
     name = message.from_user.first_name.replace("<", "&lt;").replace(">", "&gt;")
     markup = InlineKeyboardMarkup(
@@ -147,15 +165,15 @@ async def unmute_force_subscribe(client, callback):
     user_id = int(callback.matches[0].group(1))
     if callback.from_user.id != user_id:
         return await callback.answer("This is not meant for you.", show_alert=True)
-    settings = db.fs_settings(callback.message.chat.id)
+    settings = await asyncio.to_thread(db.fs_settings, callback.message.chat.id)
     if not settings:
         return await callback.answer("Force subscribe is disabled.", show_alert=True)
     channel = settings["channel"]
-    if not await participant_check(channel, user_id):
+    if not await participant_check(client, channel, user_id, fresh=True):
         return await callback.answer(
             "Join the channel first to be unmuted.", show_alert=True
         )
-    await app.restrict_chat_member(
+    await client.restrict_chat_member(
         callback.message.chat.id, user_id, ChatPermissions(can_send_messages=True)
     )
     await callback.answer("You are unmuted.")

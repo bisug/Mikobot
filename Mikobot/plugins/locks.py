@@ -822,9 +822,9 @@ async def _apply_custom_lock_action(client, chat, user, message, stored, lockabl
 async def del_lockables(client, message: Message):
     chat = message.chat
     user = message.from_user
-    # Both reads run on a worker thread: this handler fires on every group
-    # message, and a query on the event loop stalls every other update.
-    locks = await asyncio.to_thread(sql.get_locks, chat.id)
+    locks = sql.get_locks_cached(chat.id)
+    if locks is sql.LOCKS_CACHE_MISS:
+        locks = await asyncio.to_thread(sql.get_locks, chat.id)
     if not locks or not any(getattr(locks, lockable, False) for lockable in LOCK_TYPES):
         return
     if not user and not message.sender_chat:
@@ -836,17 +836,17 @@ async def del_lockables(client, message: Message):
         for lockable, filter in LOCK_TYPES.items()
     ):
         return
+    if user:
+        if await is_user_admin(chat, user.id):
+            return
+        if await asyncio.to_thread(is_approved, chat.id, user.id):
+            return
     try:
         bot_member = await client.get_chat_member(chat.id, client.me.id)
     except RPCError:
         return
     if not granted(bot_member, "can_delete_messages"):
         return
-    if user:
-        if await is_user_admin(chat, user.id):
-            return
-        if await asyncio.to_thread(is_approved, chat.id, user.id):
-            return
     matched = next(
         (
             name
