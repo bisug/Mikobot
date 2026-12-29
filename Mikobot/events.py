@@ -81,7 +81,8 @@ class Registry:
                         getattr(registration.handler, "__name__", "unknown"),
                         update,
                     )
-                    continue
+                    # Fail closed: unknown match means we must not guess.
+                    return
                 is_chained = registration.chained or getattr(
                     registration.handler, "chained", False
                 )

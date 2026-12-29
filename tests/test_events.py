@@ -210,7 +210,7 @@ async def test_stop_propagation_halts_all_handlers(mock_client, sample_message):
     assert calls == ["gatekeeper"]
 
 
-async def test_filter_exception_does_not_abort_registry(mock_client, sample_message):
+async def test_filter_exception_stops_dispatch(mock_client, sample_message):
     calls = []
 
     def broken_filter(client, message):
@@ -226,4 +226,5 @@ async def test_filter_exception_does_not_abort_registry(mock_client, sample_mess
 
     await events.registry.run(events.registry.messages, mock_client, sample_message)
 
-    assert calls == ["normal_command"]
+    # Fail closed: unknown match means we must not guess.
+    assert calls == []
