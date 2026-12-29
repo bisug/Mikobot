@@ -158,6 +158,7 @@ class Restrictions(BASE):
 
 PERM_LOCK = threading.RLock()
 RESTR_LOCK = threading.RLock()
+LOCKS_CACHE_MISS = object()
 
 LOCK_COLUMNS = [
     column.name for column in Permissions.__table__.columns if column.name != "chat_id"
@@ -313,6 +314,17 @@ def update_restriction(chat_id, restr_type, locked):
             curr_restr.preview = locked
         SESSION.add(curr_restr)
         SESSION.commit()
+
+
+def get_locks_cached(chat_id):
+    """Read lock state from the in-memory cache without a DB session."""
+    key = str(chat_id)
+    if key in PERM_CACHE:
+        return PERM_CACHE[key]
+    with PERM_LOCK:
+        if key in PERM_CACHE:
+            return PERM_CACHE[key]
+    return LOCKS_CACHE_MISS
 
 
 @unit_of_work_guard

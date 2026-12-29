@@ -1,6 +1,7 @@
 import asyncio
 import random
 import re
+from functools import lru_cache
 from html import escape
 
 from pyrate_limiter import Duration, InMemoryBucket, Limiter, Rate
@@ -53,6 +54,14 @@ VALID_WELCOME_FORMATTERS = (
     "chatname",
     "mention",
 )
+
+
+@lru_cache(maxsize=4096)
+def _trigger_pattern(keyword: str) -> re.Pattern[str]:
+    return re.compile(
+        r"( |^|[^\w])" + re.escape(keyword) + r"( |$|[^\w])", re.IGNORECASE
+    )
+
 
 ENUM_FUNC_MAP = {
     Types.TEXT.value: client.send_message,
@@ -338,8 +347,7 @@ async def reply_filter(client, message: Message):
 
     chat_filters = sql.get_chat_triggers(chat.id)
     for keyword in chat_filters:
-        pattern = r"( |^|[^\w])" + re.escape(keyword) + r"( |$|[^\w])"
-        if re.search(pattern, to_match, flags=re.IGNORECASE):
+        if _trigger_pattern(keyword).search(to_match):
             if MessageHandlerChecker.check_user(message.from_user.id):
                 return
             filt = await asyncio.to_thread(sql.get_filter, chat.id, keyword)
