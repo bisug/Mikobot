@@ -26,6 +26,7 @@ import threading
 import time
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     Column,
@@ -53,7 +54,7 @@ class Warns(BASE):
     user_id = Column(BigInteger, primary_key=True)
     chat_id = Column(String, primary_key=True)
     num_warns = Column(BigInteger, default=0)
-    reasons = Column(postgresql.ARRAY(UnicodeText))
+    reasons = Column(JSON().with_variant(postgresql.ARRAY(UnicodeText), "postgresql"))
     # Start of the current warn batch, so the configured expiry can drop it.
     first_warn_at = Column(BigInteger, default=0)
 

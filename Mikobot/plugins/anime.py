@@ -12,7 +12,7 @@ from traceback import format_exc as err
 from urllib.parse import quote
 from uuid import uuid4
 
-import requests
+import httpx
 from bs4 import BeautifulSoup
 from cachetools import TTLCache
 from pyrogram import Client, filters
@@ -1070,27 +1070,23 @@ class google_translator:
     ):
         """POST a batch request; yield response lines carrying MkEWBc data."""
         freq = self._package_rpc(text, lang_src, lang_tgt)
-        request = requests.Request(
-            method="POST", url=self.url, data=freq, headers=self._headers()
-        )
-        if self.proxies is None or not isinstance(self.proxies, dict):
-            self.proxies = {}
+        proxies = self.proxies
+        if not isinstance(proxies, str) or not proxies:
+            proxies = None
         try:
-            with requests.Session() as s:
-                s.proxies = self.proxies
-                r = s.send(request=request.prepare(), verify=True, timeout=self.timeout)
-            for line in r.iter_lines(chunk_size=1024):
-                decoded_line = line.decode("utf-8")
-                if "MkEWBc" in decoded_line:
-                    yield decoded_line
+            with httpx.Client(proxy=proxies, timeout=self.timeout) as client:
+                r = client.post(self.url, content=freq, headers=self._headers())
+            for line in r.iter_lines():
+                if "MkEWBc" in line:
+                    yield line
             r.raise_for_status()
-        except requests.exceptions.ConnectTimeout as e:
+        except httpx.ConnectTimeout as e:
             if reraise_connect_timeout:
                 raise e
             raise google_new_transError(tts=self) from e
-        except requests.exceptions.HTTPError as error:
+        except httpx.HTTPStatusError as error:
             raise google_new_transError(tts=self, response=r) from error
-        except requests.exceptions.RequestException as error:
+        except httpx.HTTPError as error:
             raise google_new_transError(tts=self) from error
 
     def translate(self, text, lang_tgt="auto", lang_src="auto", pronounce=False):

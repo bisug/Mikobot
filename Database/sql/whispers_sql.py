@@ -8,6 +8,7 @@ from datetime import datetime
 
 from sqlalchemy import Column, DateTime, String
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.types import JSON
 
 from Database.sql import BASE, SESSION, ensure_index, unit_of_work_guard
 
@@ -20,7 +21,7 @@ class Whisper(BASE):
     # insert. SQLite does not enforce VARCHAR length, so only a real server
     # catches it.
     id = Column(String(32), primary_key=True)
-    data = Column(JSONB, nullable=False)
+    data = Column(JSON().with_variant(JSONB, "postgresql"), nullable=False)
     created = Column(DateTime, default=datetime.now)
 
     def __init__(self, whisper_id, data):

@@ -8,19 +8,20 @@ from Mikobot.utils.gate import chain, requirement
 
 @pytest.fixture(autouse=True)
 def clean_registry():
-    """The registry is global, so every test starts and ends empty."""
-    lists = (
+    """The registry is global, so every test starts from a clean slate."""
+    buckets = (
         events.registry.messages,
         events.registry.callbacks,
         events.registry.inline_queries,
         events.registry.join_requests,
         events.registry.chat_member_updates,
     )
-    for registry in lists:
-        registry.clear()
+    snapshot = {id(bucket): list(bucket) for bucket in buckets}
+    for bucket in buckets:
+        bucket.clear()
     yield
-    for registry in lists:
-        registry.clear()
+    for bucket in buckets:
+        bucket[:] = snapshot[id(bucket)]
 
 
 async def test_a_matching_handler_runs(mock_client, sample_message):
