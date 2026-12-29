@@ -6,13 +6,14 @@ from datetime import datetime, timezone
 
 from pyrogram import filters
 from pyrogram.enums import ChatType, ParseMode
-from pyrogram.errors import RPCError
+from pyrogram.errors import ChatAdminRequired, RPCError, UserAdminInvalid
 from pyrogram.types import CallbackQuery, ChatPermissions, Message
 
 from Database.sql import antiflood_sql as sql
 from Database.sql.approve_sql import is_approved
 from Mikobot import app as client
 from Mikobot.events import on_callback, on_message
+from Mikobot.logger import LOGGER
 from Mikobot.plugins.connection import connected
 from Mikobot.plugins.helper_funcs.alternate import send_message
 from Mikobot.plugins.helper_funcs.chat_status import check_admin, is_user_admin
@@ -40,12 +41,13 @@ async def check_flood(client, message: Message):
         return ""
 
     timed = sql.get_flood_timer(chat.id) > 0
+    clear = sql.get_clearflood(chat.id)
     if timed:
         should_ban = sql.update_flood_timer(chat.id, user.id, message.id)
     else:
-        should_ban = sql.update_flood(chat.id, user.id)
-        if should_ban and sql.get_clearflood(chat.id):
+        if clear:
             sql.track_message(chat.id, user.id, message.id)
+        should_ban = sql.update_flood(chat.id, user.id)
     if not should_ban:
         return ""
 
@@ -97,7 +99,7 @@ async def check_flood(client, message: Message):
             execstrings = "MUTED"
             tag = "MUTED"
 
-        if timed or sql.get_clearflood(chat.id):
+        if timed or clear:
             tracked = sql.take_flooded_messages(chat.id, user.id)
             for message_id in tracked:
                 try:
@@ -116,7 +118,7 @@ async def check_flood(client, message: Message):
             mention_html(user.id, user.first_name),
         )
 
-    except RPCError:
+    except ChatAdminRequired:
         await msg.reply_text(
             "I cannot restrict members here. Grant the required permission; antiflood is disabled until then.",
         )
@@ -128,6 +130,14 @@ async def check_flood(client, message: Message):
                 chat.title,
             )
         )
+    except RPCError:
+        LOGGER.warning(
+            "Antiflood action failed in chat %s for user %s",
+            chat.id,
+            user.id,
+            exc_info=True,
+        )
+        return ""
 
 
 @on_callback(filters.regex(r"^unmute_flooder\(-?\d+\)$"), chained=True)
