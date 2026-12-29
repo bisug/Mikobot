@@ -15,8 +15,9 @@ Python 3.14 (`.python-version`, `pyproject.toml`); deps pinned in `pyproject.tom
 
 ## Verify, don't assume
 - Read the relevant code before changing it.
-- Check library APIs against the installed version or official docs.
+- Use up-to-date docs and methods: check library APIs against the installed version or current official docs; prefer current supported APIs over deprecated ones.
 - Run the code or tests to confirm a change works. If you can't verify something, say so.
+- Question decisions when required: if a request is unclear, risky, or conflicts with a correct/root-cause fix, ask before guessing.
 
 ## Fix root causes
 - Find out why a problem happens before fixing it.
