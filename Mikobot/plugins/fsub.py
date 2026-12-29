@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 from time import perf_counter
 
 from cachetools import TTLCache
@@ -31,8 +31,15 @@ async def participant_check(client, channel, user_id, *, fresh: bool = False):
         await client.get_chat_member(channel, int(user_id))
         MEMBERSHIP_CACHE[key] = True
         return True
-    except UserNotParticipant, ChatAdminRequired:
+    except UserNotParticipant:
         MEMBERSHIP_CACHE[key] = False
+        return False
+    except ChatAdminRequired:
+        LOGGER.warning(
+            "Cannot check channel %s membership for user %s: bot lacks access",
+            channel,
+            user_id,
+        )
         return False
     except Exception:
         LOGGER.exception(
@@ -74,7 +81,6 @@ async def force_subscribe(message):
         return await message.reply_text("Please specify the channel username.")
     if channel.lower() in FORCESUBSCRIBE_OFF:
         await asyncio.to_thread(db.disapprove, message.chat.id)
-        BOT_PRIVILEGE_CACHE.pop(message.chat.id, None)
         return await message.reply_text("**Force subscribe is disabled.**")
     try:
         channel_entity = await app.get_chat(channel)
@@ -83,7 +89,7 @@ async def force_subscribe(message):
     username = getattr(channel_entity, "username", None)
     if not username or channel_entity.type != ChatType.CHANNEL:
         return await message.reply_text("That's not a valid channel.")
-    if not await participant_check(app, username, BOT_ID):
+    if not await participant_check(app, username, BOT_ID, fresh=True):
         return await message.reply_text(
             f"**Not an admin in the channel**\nThe bot is not an admin in the [channel](https://t.me/{username}). Add the bot as an admin to enable force subscribe."
         )
@@ -104,24 +110,20 @@ async def force_subscribe_new_message(client, message):
         return
     try:
         admins = await get_chat_administrators(message.chat.id, client)
+        if not admins:
+            return
         sender = admins.get(message.from_user.id)
         if sender and sender.status in {
             ChatMemberStatus.OWNER,
             ChatMemberStatus.ADMINISTRATOR,
         }:
             return
-        if sender is None:
-            # Unknown member: only enforce when we can confirm they are not an admin.
-            # Admins are cached from chat member list; absent means regular member.
-            pass
     except Exception:
         LOGGER.exception("Unable to check force-subscribe sender privileges")
         return
     try:
-        bot_member = admins.get(getattr(client.me, "id", BOT_ID))
-        if bot_member is None:
-            admins = await get_chat_administrators(message.chat.id, client)
-            bot_member = admins.get(getattr(client.me, "id", BOT_ID))
+        bot_id = getattr(getattr(client, "me", None), "id", None) or BOT_ID
+        bot_member = admins.get(bot_id)
         if not bot_member or not has_restrict_rights(bot_member):
             return
     except Exception:

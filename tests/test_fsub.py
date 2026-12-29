@@ -31,22 +31,22 @@ async def test_fsub_disabled_chat_allows_continuation():
 
 async def test_fsub_unsubscribed_user_is_muted_and_stops_propagation():
     client = AsyncMock()
+    client.me = MagicMock()
+    client.me.id = 123456
     message = _fsub_message()
-
-    sender_member = MagicMock()
-    sender_member.status = ChatMemberStatus.MEMBER
 
     bot_member = MagicMock()
     bot_member.status = ChatMemberStatus.ADMINISTRATOR
     bot_member.privileges = MagicMock()
     bot_member.privileges.can_restrict_members = True
 
-    client.get_chat_member.side_effect = [sender_member, bot_member]
+    admins = {123456: bot_member}
 
     with (
         patch(
             "Database.sql.fsub_sql.fs_settings", return_value={"channel": "TestChannel"}
         ),
+        patch("Mikobot.plugins.fsub.get_chat_administrators", return_value=admins),
         patch("Mikobot.plugins.fsub.participant_check", return_value=False),
         patch("Mikobot.plugins.fsub.has_restrict_rights", return_value=True),
         pytest.raises(StopPropagation),
