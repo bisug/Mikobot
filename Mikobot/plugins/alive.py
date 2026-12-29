@@ -63,7 +63,7 @@ def _crypto_backend_name() -> str:
         try:
             if find_spec(module_name) is not None:
                 return module_name
-        except (ImportError, ValueError):
+        except ImportError, ValueError:
             continue
     return "pyaes"
 

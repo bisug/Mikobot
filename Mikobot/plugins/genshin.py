@@ -129,7 +129,7 @@ def _rarity_stars(value) -> str:
     try:
         count = int(value)
         return "⭐" * count if 1 <= count <= 5 else ""
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return ""
 
 

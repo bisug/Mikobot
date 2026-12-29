@@ -265,7 +265,7 @@ async def pokedex(client, message: Message) -> None:
             )
         else:
             await message.reply_text("PokéAPI is unavailable. Please try again later.")
-    except (ValueError, KeyError, TypeError):
+    except ValueError, KeyError, TypeError:
         await message.reply_text(
             "PokéAPI returned incomplete data. Please try again later."
         )
@@ -306,7 +306,7 @@ async def callback_query_handler(client, query: CallbackQuery) -> None:
             )
         except Exception:
             pass
-    except (ValueError, KeyError, TypeError):
+    except ValueError, KeyError, TypeError:
         try:
             await query.answer("PokéAPI returned incomplete data.", show_alert=True)
         except Exception:

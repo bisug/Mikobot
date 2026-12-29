@@ -79,7 +79,7 @@ def _load_elevated_users():
     path = Path(__file__).resolve().parent / "elevated_users.json"
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except OSError, ValueError:
         LOGGER.exception("Unable to load elevated users from %s", path)
         return {}
 
