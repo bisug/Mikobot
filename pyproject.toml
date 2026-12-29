@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
     "beautifulsoup4==4.15.0",
-    "cachetools==8.0.3",
+    "cachetools==8.0.5",
     "emoji==2.16.0",
     "httpx[http2]==0.29.0",
     "humanize==4.17.0",
@@ -24,7 +24,7 @@ dependencies = [
     "sqlalchemy==2.1.10",
     "kuricrypt==0.1.2",
     "unidecode==1.4.0",
-    'uvloop==0.23.0; sys_platform != "win32"',
+    'uvloop==0.24.0; sys_platform != "win32"',
 ]
 
 [tool.uv]
