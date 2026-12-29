@@ -9,11 +9,14 @@ from sqlalchemy import (
     UnicodeText,
     distinct,
     func,
+    inspect,
     select,
+    text,
 )
 
 from Database.sql import (
     BASE,
+    ENGINE,
     SESSION,
     ensure_columns,
     ensure_index,
@@ -135,9 +138,32 @@ def _ensure_columns() -> None:
 
 run_migration(_ensure_columns)
 
+
+def _fix_button_unique_index() -> None:
+    """Replace the old per-filter unique index with the per-name one."""
+    if ENGINE is None:
+        return
+    inspector = inspect(ENGINE)
+    if "cust_filter_urls" not in inspector.get_table_names():
+        return
+    for index in inspector.get_indexes("cust_filter_urls"):
+        if index["name"] == "cust_filter_urls_uc" and index["column_names"] != [
+            "chat_id",
+            "keyword",
+            "name",
+        ]:
+            with ENGINE.begin() as connection:
+                connection.execute(text('DROP INDEX IF EXISTS "cust_filter_urls_uc"'))
+            return
+
+
+run_migration(_fix_button_unique_index)
+
 # The buttons of a filter are replaced as a set, so one filter cannot hold two
 # buttons with the same name.
-ensure_index("cust_filter_urls_uc", "cust_filter_urls", "chat_id, keyword", unique=True)
+ensure_index(
+    "cust_filter_urls_uc", "cust_filter_urls", "chat_id, keyword, name", unique=True
+)
 
 
 @unit_of_work_guard
@@ -149,37 +175,52 @@ def new_add_filter(
     if buttons is None:
         buttons = []
 
-    with CUST_FILT_LOCK:
-        prev = SESSION.get(CustomFilters, (str(chat_id), keyword))
-        if prev:
-            with BUTTON_LOCK:
-                prev_buttons = SESSION.scalars(
-                    select(Buttons).where(
-                        Buttons.chat_id == str(chat_id), Buttons.keyword == keyword
-                    )
-                ).all()
-                for btn in prev_buttons:
-                    SESSION.delete(btn)
-            SESSION.delete(prev)
+    with CUST_FILT_LOCK, BUTTON_LOCK:
+        filt = SESSION.get(CustomFilters, (str(chat_id), keyword))
+        if filt:
+            filt.reply = reply_text or ""
+            filt.is_sticker = False
+            filt.is_document = False
+            filt.is_image = False
+            filt.is_audio = False
+            filt.is_voice = False
+            filt.is_video = False
+            filt.has_buttons = bool(buttons)
+            filt.reply_text = reply_text
+            filt.file_type = file_type.value
+            filt.file_id = file_id
+            filt.has_media_spoiler = bool(media_spoiler)
+        else:
+            filt = CustomFilters(
+                str(chat_id),
+                keyword,
+                reply=reply_text or "",
+                is_sticker=False,
+                is_document=False,
+                is_image=False,
+                is_audio=False,
+                is_voice=False,
+                is_video=False,
+                has_buttons=bool(buttons),
+                reply_text=reply_text,
+                file_type=file_type.value,
+                file_id=file_id,
+                has_media_spoiler=bool(media_spoiler),
+            )
+            SESSION.add(filt)
+            # Flush the parent filter before inserting its foreign-key children.
+            SESSION.flush()
 
-        filt = CustomFilters(
-            str(chat_id),
-            keyword,
-            reply=reply_text or "",
-            is_sticker=False,
-            is_document=False,
-            is_image=False,
-            is_audio=False,
-            is_voice=False,
-            is_video=False,
-            has_buttons=bool(buttons),
-            reply_text=reply_text,
-            file_type=file_type.value,
-            file_id=file_id,
-            has_media_spoiler=bool(media_spoiler),
-        )
+        prev_buttons = SESSION.scalars(
+            select(Buttons).where(
+                Buttons.chat_id == str(chat_id), Buttons.keyword == keyword
+            )
+        ).all()
+        for btn in prev_buttons:
+            SESSION.delete(btn)
+        # Flush deletes before inserting buttons that reuse the same names.
+        SESSION.flush()
 
-        SESSION.add(filt)
         for b_name, url, same_line in buttons:
             SESSION.add(Buttons(chat_id, keyword, b_name, url, same_line))
         SESSION.commit()
@@ -302,23 +343,18 @@ def __load_chat_filters():
 
 @unit_of_work_guard
 def migrate_chat(old_chat_id, new_chat_id):
-    with CUST_FILT_LOCK:
+    with CUST_FILT_LOCK, BUTTON_LOCK:
         chat_filters = SESSION.scalars(
             select(CustomFilters).where(CustomFilters.chat_id == str(old_chat_id))
         ).all()
         for filt in chat_filters:
+            # The cust_filter_urls foreign key updates its rows on cascade.
             filt.chat_id = str(new_chat_id)
         SESSION.commit()
-        try:
-            CHAT_FILTERS[str(new_chat_id)] = CHAT_FILTERS[str(old_chat_id)]
-        except KeyError:
-            pass
-        del CHAT_FILTERS[str(old_chat_id)]
 
-        with BUTTON_LOCK:
-            chat_buttons = SESSION.scalars(
-                select(Buttons).where(Buttons.chat_id == str(old_chat_id))
-            ).all()
-            for btn in chat_buttons:
-                btn.chat_id = str(new_chat_id)
-            SESSION.commit()
+        old_key = str(old_chat_id)
+        new_key = str(new_chat_id)
+        if old_key in CHAT_FILTERS:
+            CHAT_FILTERS[new_key] = CHAT_FILTERS.pop(old_key)
+        else:
+            CHAT_FILTERS.pop(old_key, None)

@@ -239,15 +239,31 @@ def num_logchannels():
 
 @unit_of_work_guard
 def migrate_chat(old_chat_id, new_chat_id):
-    with LOGS_INSERTION_LOCK:
-        chat = SESSION.get(GroupLogs, str(old_chat_id))
-        if chat:
-            chat.chat_id = str(new_chat_id)
-            SESSION.add(chat)
-            if str(old_chat_id) in CHANNELS:
-                CHANNELS[str(new_chat_id)] = CHANNELS.get(str(old_chat_id))
+    old_key = str(old_chat_id)
+    new_key = str(new_chat_id)
+    with LOGS_INSERTION_LOCK, LOG_SETTING_LOCK:
+        chat = SESSION.get(GroupLogs, old_key)
+        moved_channel = None
+        if chat is not None:
+            if SESSION.get(GroupLogs, new_key) is None:
+                chat.chat_id = new_key
+                SESSION.add(chat)
+                moved_channel = chat.log_channel
+            else:
+                SESSION.delete(chat)
 
+        setting = SESSION.get(LogChannelSettings, old_key)
+        if setting is not None:
+            if SESSION.get(LogChannelSettings, new_key) is None:
+                setting.chat_id = new_key
+            else:
+                SESSION.delete(setting)
         SESSION.commit()
+
+        if moved_channel is not None:
+            CHANNELS[new_key] = CHANNELS.pop(old_key, moved_channel)
+        else:
+            CHANNELS.pop(old_key, None)
 
 
 def __load_log_channels():

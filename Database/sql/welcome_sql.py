@@ -469,6 +469,8 @@ def set_custom_welcome(
             welcome_settings.welcome_type = Types.TEXT.value
 
         SESSION.add(welcome_settings)
+        # Flush the parent welcome row before inserting its foreign-key children.
+        SESSION.flush()
 
         with WELC_BTN_LOCK:
             prev_buttons = SESSION.scalars(
@@ -476,6 +478,8 @@ def set_custom_welcome(
             ).all()
             for btn in prev_buttons:
                 SESSION.delete(btn)
+            # Flush deletes before inserting buttons that reuse the same names.
+            SESSION.flush()
 
             for b_name, url, same_line in buttons:
                 # The name and the url are NOT NULL, and a malformed button
@@ -507,6 +511,8 @@ def set_custom_gdbye(chat_id, custom_goodbye, goodbye_type, buttons=None):
             welcome_settings.leave_type = Types.TEXT.value
 
         SESSION.add(welcome_settings)
+        # Flush the parent welcome row before inserting its foreign-key children.
+        SESSION.flush()
 
         with LEAVE_BTN_LOCK:
             prev_buttons = SESSION.scalars(
@@ -514,6 +520,8 @@ def set_custom_gdbye(chat_id, custom_goodbye, goodbye_type, buttons=None):
             ).all()
             for btn in prev_buttons:
                 SESSION.delete(btn)
+            # Flush deletes before inserting buttons that reuse the same names.
+            SESSION.flush()
 
             for b_name, url, same_line in buttons:
                 if not b_name or not url:
@@ -595,25 +603,11 @@ def get_service_types(chat_id: int | str) -> set:
 
 @unit_of_work_guard
 def migrate_chat(old_chat_id, new_chat_id):
-    with INSERTION_LOCK:
+    with INSERTION_LOCK, WELC_BTN_LOCK, LEAVE_BTN_LOCK:
         chat = SESSION.get(Welcome, str(old_chat_id))
         if chat:
+            # The welcome_urls and leave_urls foreign keys update on cascade.
             chat.chat_id = str(new_chat_id)
-
-        with WELC_BTN_LOCK:
-            chat_buttons = SESSION.scalars(
-                select(WelcomeButtons).where(WelcomeButtons.chat_id == str(old_chat_id))
-            ).all()
-            for btn in chat_buttons:
-                btn.chat_id = str(new_chat_id)
-
-        with LEAVE_BTN_LOCK:
-            chat_buttons = SESSION.scalars(
-                select(GoodbyeButtons).where(GoodbyeButtons.chat_id == str(old_chat_id))
-            ).all()
-            for btn in chat_buttons:
-                btn.chat_id = str(new_chat_id)
-
         SESSION.commit()
 
 
