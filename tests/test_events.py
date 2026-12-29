@@ -156,9 +156,7 @@ async def test_gate_chat_action_runs_and_cancels(mock_client, sample_message):
     assert sent_actions[0][0] == sample_message.chat.id
 
 
-async def test_chained_handler_exception_does_not_abort_subsequent_handlers(
-    mock_client, sample_message
-):
+async def test_chained_handler_exception_stops_dispatch(mock_client, sample_message):
     calls = []
 
     @events.on_message(lambda client, message: True, chained=True)
@@ -172,7 +170,8 @@ async def test_chained_handler_exception_does_not_abort_subsequent_handlers(
 
     await events.registry.run(events.registry.messages, mock_client, sample_message)
 
-    assert calls == ["bad_chained", "command"]
+    # Fail closed: a crashed check must not let downstream handlers run.
+    assert calls == ["bad_chained"]
 
 
 async def test_unchained_handler_exception_stops_registry(mock_client, sample_message):

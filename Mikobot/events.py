@@ -99,10 +99,9 @@ class Registry:
                         getattr(registration.handler, "__name__", "unknown"),
                         update,
                     )
-                    # The registry swallows exceptions so a chained check can
-                    # fail without stopping the command. Hand the error to
-                    # kurigram's own ErrorHandler as well; otherwise the
-                    # callback alert in __main__.error_callback is unreachable.
+                    # Forward to kurigram's ErrorHandler so __main__.error_callback
+                    # still runs. Then stop this update: continuing a chain after a
+                    # crashed check would fail open for security handlers.
                     try:
                         await app.dispatcher.handle_update_handler_exception(
                             exc,
@@ -113,8 +112,7 @@ class Registry:
                         )
                     except Exception:
                         LOGGER.exception("Error handler failed for %s", update)
-                    if not is_chained:
-                        return
+                    return
                 finally:
                     # Every handler may stage database writes and then raise. The
                     # session is thread-local, so whatever is left would otherwise
