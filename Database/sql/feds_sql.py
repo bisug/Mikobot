@@ -248,7 +248,7 @@ def _parse_fusers_blob(raw, warning=None):
     except Exception:
         try:
             data = ast.literal_eval(raw)
-        except ValueError, SyntaxError, KeyError, TypeError:
+        except (ValueError, SyntaxError, KeyError, TypeError):
             if warning:
                 LOGGER.warning(warning)
             return None
@@ -276,7 +276,7 @@ def _fed_members(raw):
         except Exception:
             try:
                 members = ast.literal_eval(members)
-            except ValueError, SyntaxError, KeyError, TypeError:
+            except (ValueError, SyntaxError, KeyError, TypeError):
                 return []
 
     if not isinstance(members, (list, set, tuple)):
@@ -286,7 +286,7 @@ def _fed_members(raw):
     for m in members:
         try:
             res.append(int(m))
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             continue
     return res
 
@@ -354,7 +354,7 @@ def get_user_fban(fed_id, user_id):
     fed_id = str(fed_id)
     try:
         uid = int(user_id)
-    except ValueError, TypeError:
+    except (ValueError, TypeError):
         return False, False, False
 
     user_ids = FEDERATION_BANNED_USERID.get(fed_id)
@@ -381,7 +381,7 @@ def get_user_owner_fed_full(user_id):
     user_feds = []
     try:
         uid = int(user_id)
-    except ValueError, TypeError:
+    except (ValueError, TypeError):
         return user_feds
     for f in FEDERATION_BYFEDID:
         owner = _fed_owner(FEDERATION_BYFEDID[f].get("fusers"))
@@ -394,7 +394,7 @@ def get_user_owner_fed_full(user_id):
 def get_user_fbanlist(user_id):
     try:
         uid = int(user_id)
-    except ValueError, TypeError:
+    except (ValueError, TypeError):
         return "", []
 
     bans = SESSION.scalars(select(BansF).where(BansF.user_id == uid)).all()
@@ -580,7 +580,7 @@ def search_user_in_fed(fed_id, user_id):
         getfed["members_set"] = members
     try:
         return int(user_id) in members
-    except ValueError, TypeError:
+    except (ValueError, TypeError):
         return False
 
 
@@ -601,7 +601,7 @@ def user_demote_fed(fed_id, user_id):
         # rather than a failed demotion.
         try:
             uid = int(user_id)
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             return False
         if uid not in members:
             return False
@@ -644,7 +644,7 @@ def user_join_fed(fed_id, user_id):
         members = _fed_members(getfed["fusers"])
         try:
             uid = int(user_id)
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             return False
         if uid not in members:
             members.append(uid)

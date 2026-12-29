@@ -533,7 +533,7 @@ async def selfunban(client, message: Message) -> str:
 
     try:
         chat_id = int(args[0])
-    except RPCError, IndexError, ValueError, TypeError:
+    except (RPCError, IndexError, ValueError, TypeError):
         await message.reply_text("Provide a valid chat ID.")
         return
 

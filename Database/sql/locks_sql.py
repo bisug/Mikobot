@@ -453,7 +453,7 @@ def set_lock_action(chat_id, lock_type, reason):
             curr = Permissions(str(chat_id))
         try:
             actions = json.loads(curr.lock_actions or "{}")
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             actions = {}
         if reason:
             actions[lock_type] = str(reason)
@@ -474,7 +474,7 @@ def get_lock_action(chat_id, lock_type):
     if cached is not None and cached.lock_actions:
         try:
             return json.loads(cached.lock_actions).get(lock_type, "")
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             pass
     try:
         row = SESSION.get(Permissions, key)
@@ -482,7 +482,7 @@ def get_lock_action(chat_id, lock_type):
             return ""
         try:
             return json.loads(row.lock_actions or "{}").get(lock_type, "")
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             return ""
     finally:
         SESSION.close()

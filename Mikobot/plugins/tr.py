@@ -61,7 +61,7 @@ async def totranslate(client, message: Message):
 
             try:
                 source_lang = args[1].split(None, 1)[0]
-            except IndexError, AttributeError:
+            except (IndexError, AttributeError):
                 source_lang = "en"
 
         else:

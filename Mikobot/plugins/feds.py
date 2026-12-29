@@ -644,7 +644,7 @@ async def fed_info(client, message: Message):
     owner = await client.get_chat(info["owner"])
     try:
         owner_name = owner.first_name + " " + owner.last_name
-    except AttributeError, TypeError:
+    except (AttributeError, TypeError):
         owner_name = owner.first_name
     FEDADMIN = sql.all_fed_users(fed_id)
     TotalAdminFed = len(FEDADMIN)
@@ -699,7 +699,7 @@ async def fed_admin(client, message: Message):
     owner = await client.get_chat(info["owner"])
     try:
         owner_name = owner.first_name + " " + owner.last_name
-    except AttributeError, TypeError:
+    except (AttributeError, TypeError):
         owner_name = owner.first_name
     text += " • {}\n".format(mention_html(owner.id, owner_name))
 
@@ -1739,7 +1739,7 @@ async def fed_import_bans(client, message: Message):
                     import_lastname = str(data["last_name"])
                     import_username = str(data["user_name"])
                     import_reason = str(data["reason"])
-                except KeyError, ValueError:
+                except (KeyError, ValueError):
                     failed += 1
                     continue
                 if int(import_userid) == client.me.id:
@@ -1819,7 +1819,7 @@ async def fed_import_bans(client, message: Message):
                     import_lastname = str(data[2])
                     import_username = str(data[3])
                     import_reason = str(data[4])
-                except IndexError, ValueError:
+                except (IndexError, ValueError):
                     failed += 1
                     continue
                 if int(import_userid) == client.me.id:

@@ -45,7 +45,7 @@ async def _purge(c, m: Message, message_ids, silent=False):
             text="Could not delete all messages. The messages may be too old, I may lack delete rights, or this may not be a supergroup."
         )
         return
-    except MessageIdsEmpty, MessageIdsMismatch:
+    except (MessageIdsEmpty, MessageIdsMismatch):
         await m.reply_text(
             text="Nothing was deleted. Those messages are no longer available."
         )
