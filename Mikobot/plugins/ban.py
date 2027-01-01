@@ -131,7 +131,10 @@ async def ban(client, message: Message) -> str:
             await message.reply_text("I cannot find that user here.")
             return log_message
 
-        if await is_user_ban_protected(chat, user_id, member) and user not in DEV_USERS:
+        if (
+            await is_user_ban_protected(chat, user_id, member)
+            and user.id not in DEV_USERS
+        ):
             if user_id == OWNER_ID:
                 await message.reply_text("I cannot act against that user.")
             elif user_id in DEV_USERS:
@@ -635,7 +638,7 @@ async def bans_callback(client, query: CallbackQuery):
 
             if (
                 await is_user_ban_protected(chat, user_id, member)
-                and admin_user not in DEV_USERS
+                and admin_user.id not in DEV_USERS
             ):
                 if user_id == OWNER_ID:
                     await message.edit_text("I cannot act against that user.")

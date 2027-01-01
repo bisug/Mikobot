@@ -5,7 +5,7 @@ import time
 from datetime import timedelta
 
 from pyrogram import filters
-from pyrogram.enums import ButtonStyle, ChatMemberStatus, ParseMode
+from pyrogram.enums import ButtonStyle, ParseMode
 from pyrogram.errors import ReplyMessageIdInvalid, RPCError
 from pyrogram.types import (
     CallbackQuery,
@@ -180,19 +180,19 @@ async def button(client, query: CallbackQuery) -> str:
     match = re.fullmatch(r"rm_warn\((-?\d+)\)", query.data)
     if not match:
         await query.answer("Invalid callback data.", show_alert=True)
-        return
+        return ""
     try:
         user_id = int(match.group(1))
     except ValueError:
         await query.answer("Invalid callback data.", show_alert=True)
-        return
+        return ""
     chat: Chat | None = query.message.chat
-    chat_member = await client.get_chat_member(chat.id, user.id)
-    if chat_member.status in (ChatMemberStatus.ADMINISTRATOR, ChatMemberStatus.OWNER):
-        pass
-    else:
-        await query.answer("You need to be an admin to do this.")
-        return
+    if not chat or not user:
+        await query.answer("This action is no longer valid.", show_alert=True)
+        return ""
+    if not await is_user_admin(chat, user.id):
+        await query.answer("You need to be an admin to do this.", show_alert=True)
+        return ""
     return await _remove_warn(
         client, chat, user_id, query.message.edit_text, user, answer=query.answer
     )
