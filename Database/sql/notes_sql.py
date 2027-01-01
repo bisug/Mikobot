@@ -30,6 +30,7 @@ from sqlalchemy import (
     Boolean,
     Column,
     ForeignKeyConstraint,
+    Integer,
     String,
     UnicodeText,
     distinct,
@@ -64,7 +65,11 @@ class Notes(BASE):
 
 class Buttons(BASE):
     __tablename__ = "note_urls"
-    id = Column(BigInteger, primary_key=True, autoincrement=True)
+    id = Column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        primary_key=True,
+        autoincrement=True,
+    )
     chat_id = Column(String, nullable=False)
     note_name = Column(UnicodeText, nullable=False)
     name = Column(UnicodeText, nullable=False)
