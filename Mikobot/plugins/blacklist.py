@@ -399,6 +399,14 @@ async def add_blacklist(client, message: Message):
         else:
             chat_name = chat.title
 
+    reply = message.reply_to_message
+    reply_sticker = getattr(reply, "sticker", None) if reply else None
+    reply_set_name = (
+        (getattr(reply_sticker, "set_name", None) or "").strip()
+        if reply_sticker
+        else ""
+    )
+
     if len(words) > 1:
         text = words[1]
         to_blacklist = []
@@ -407,6 +415,8 @@ async def add_blacklist(client, message: Message):
             items, reason, action, value = parse_add_arguments(line)
             for item in items:
                 trigger = item.strip().lower()
+                if trigger in {"stickerpack:<>", "emojipack:<>"} and reply_set_name:
+                    trigger = f"stickerpack:{reply_set_name.lower()}"
                 if not trigger or trigger in seen:
                     continue
                 seen.add(trigger)
@@ -433,6 +443,17 @@ async def add_blacklist(client, message: Message):
                 parse_mode=ParseMode.HTML,
             )
 
+    elif reply_set_name:
+        trigger = f"stickerpack:{reply_set_name.lower()}"
+        sql.add_to_blacklist(chat_id, trigger, "", "", "")
+        await send_message(
+            message,
+            "Added blacklist <code>{}</code> in chat: <b>{}</b>!".format(
+                html.escape(trigger),
+                html.escape(chat_name),
+            ),
+            parse_mode=ParseMode.HTML,
+        )
     else:
         await send_message(
             message,
