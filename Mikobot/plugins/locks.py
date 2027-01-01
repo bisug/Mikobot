@@ -168,6 +168,40 @@ def parse_lock_action(text: str) -> tuple[str, str, str]:
     return text[: match.start()].strip(), action, " ".join(parts[1:])
 
 
+def _is_forward_user(message) -> bool:
+    origin = getattr(message, "forward_origin", None)
+    if not origin:
+        return False
+    name = type(origin).__name__
+    if name in ("MessageOriginUser", "MessageOriginHiddenUser"):
+        return True
+    sender_user = getattr(origin, "sender_user", None)
+    if sender_user and not getattr(sender_user, "is_bot", False):
+        chat = getattr(origin, "chat", None)
+        if not (chat and getattr(chat, "type", None) == ChatType.CHANNEL):
+            return True
+    return bool(
+        getattr(origin, "sender_user_name", None) and not getattr(origin, "chat", None)
+    )
+
+
+def _has_spoiler(message) -> bool:
+    if getattr(message, "has_media_spoiler", False):
+        return True
+    for entities in (message.entities, message.caption_entities):
+        if not entities:
+            continue
+        for entity in entities:
+            if entity.type in ("spoiler", "SPOILER"):
+                return True
+    return False
+
+
+def _has_emoji(message) -> bool:
+    text = message.text or message.caption or ""
+    return any(_is_emoji_char(ch) for ch in text)
+
+
 # Plain predicates, not filters: del_lockables() deletes messages, so matches
 # must be exact. Telegram sends no join-link entity, so its accepted URL shapes are matched directly.
 _INVITE_LINK_RE = re.compile(
@@ -177,6 +211,7 @@ _INVITE_LINK_RE = re.compile(
 )
 
 LOCK_TYPES = {
+    "album": lambda m: bool(getattr(m, "media_group_id", None)),
     "audio": lambda m: bool(m.audio),
     "voice": lambda m: bool(m.voice),
     "document": lambda m: bool(m.document),
@@ -184,8 +219,12 @@ LOCK_TYPES = {
     "contact": lambda m: bool(m.contact),
     "photo": lambda m: bool(m.photo),
     "url": lambda m: _has_entity(m, "url"),
-    "bots": "bots",
+    "bots": lambda m: bool(
+        getattr(m, "new_chat_members", None)
+        and any(getattr(u, "is_bot", False) for u in m.new_chat_members)
+    ),
     "forward": lambda m: bool(getattr(m, "forward_origin", None)),
+    "forwarduser": _is_forward_user,
     "game": lambda m: bool(m.game),
     "location": lambda m: bool(m.location),
     "egame": lambda m: bool(m.dice),
@@ -200,8 +239,14 @@ LOCK_TYPES = {
     "forwardbot": "forwardbot",
     "videonote": lambda m: bool(m.video_note),
     "emojicustom": lambda m: _has_entity(m, "custom_emoji"),
+    "emoji": _has_emoji,
+    "gif": lambda m: bool(getattr(m, "animation", None)),
+    "poll": lambda m: bool(getattr(m, "poll", None)),
+    "spoiler": _has_spoiler,
+    "sticker": lambda m: bool(getattr(m, "sticker", None)),
     "stickerpremium": lambda m: bool(getattr(m.sticker, "premium", False)),
     "stickeranimated": lambda m: bool(getattr(m.sticker, "is_animated", False)),
+    "text": lambda m: bool(m.text),
     # Telegram does not tag join links with their own entity type, so the
     # text is inspected for the forms it actually accepts: t.me/joinchat/<id>,
     # t.me/+<invite>, and t.me/username?start=<group> for private links.
@@ -227,6 +272,10 @@ def _has_invite_link(message) -> bool:
         if text and _INVITE_LINK_RE.search(text):
             return True
     return False
+
+
+def _canonical_lock_name(name: str) -> str:
+    return {"bot": "bots", "emojigame": "egame"}.get(name, name)
 
 
 # Locktypes whose allowlist holds domains rather than ids or pack names.
@@ -421,7 +470,13 @@ async def locktypes(client, message: Message):
     await message.reply_text(
         "\n • ".join(
             ["Locks available: "]
-            + sorted(list(LOCK_TYPES) + list(LOCK_CHAT_RESTRICTION)),
+            + sorted(
+                set(
+                    list(LOCK_TYPES)
+                    + list(LOCK_CHAT_RESTRICTION)
+                    + ["bot", "emojigame"]
+                )
+            ),
         ),
     )
 
@@ -438,7 +493,13 @@ async def lock_with_reason(client, message: Message) -> str:
     if "###" not in args:
         return ""
     split = args.index("###")
-    types = [item.lower() for item in args[:split] if item.lower() in LOCK_TYPES]
+    seen = set()
+    types = []
+    for item in args[:split]:
+        t = _canonical_lock_name(item.lower())
+        if t in LOCK_TYPES and t not in seen:
+            types.append(t)
+            seen.add(t)
     reason = " ".join(args[split + 1 :]).strip()
     _parsed, action, _value = parse_lock_action(reason)
     if not types or not action:
@@ -462,8 +523,9 @@ async def lock_with_reason(client, message: Message) -> str:
         text = f"Locked {', '.join(types)} for non-admins."
 
     for lock_type in types:
-        sql.update_lock(chat_id, lock_type, locked=True)
-        await asyncio.to_thread(sql.set_lock_action, chat_id, lock_type, reason)
+        canonical = _canonical_lock_name(lock_type)
+        sql.update_lock(chat_id, canonical, locked=True)
+        await asyncio.to_thread(sql.set_lock_action, chat_id, canonical, reason)
     await send_message(message, text)
     return (
         "<b>{}:</b>\n#LOCK\n<b>Admin:</b> {}\nLocked <code>{}</code> with {}."
@@ -485,7 +547,7 @@ async def lock(client, message: Message) -> str:
     user = message.from_user
 
     if len(args) >= 1:
-        ltype = args[0].lower()
+        ltype = _canonical_lock_name(args[0].lower())
         if ltype in LOCK_TYPES:
             conn = await connected(client, message, chat, user.id, need_admin=True)
             if conn:
@@ -504,7 +566,7 @@ async def lock(client, message: Message) -> str:
                 chat_id = message.chat.id
                 chat_name = message.chat.title
                 text = "Locked {} for non-admins.".format(ltype)
-            sql.update_lock(chat.id, ltype, locked=True)
+            sql.update_lock(chat.id, _canonical_lock_name(ltype), locked=True)
             await send_message(message, text, parse_mode=ParseMode.MARKDOWN)
 
             return (
@@ -627,7 +689,7 @@ async def unlock(client, message: Message) -> str:
     user = message.from_user
 
     if len(args) >= 1:
-        ltype = args[0].lower()
+        ltype = _canonical_lock_name(args[0].lower())
         if ltype in LOCK_TYPES:
             conn = await connected(client, message, chat, user.id, need_admin=True)
             if conn:
@@ -646,8 +708,31 @@ async def unlock(client, message: Message) -> str:
                 chat_id = message.chat.id
                 chat_name = message.chat.title
                 text = "Unlocked {} for everyone.".format(ltype)
-            sql.update_lock(chat.id, ltype, locked=False)
-            await asyncio.to_thread(sql.set_lock_action, chat.id, ltype, "")
+            canonical = _canonical_lock_name(ltype)
+            sql.update_lock(chat.id, canonical, locked=False)
+            await asyncio.to_thread(sql.set_lock_action, chat.id, canonical, "")
+            if ltype in UNLOCK_CHAT_RESTRICTION:
+                try:
+                    chat_obj = await client.get_chat(chat_id)
+                    current_permission = chat_obj.permissions
+                    current_dict = (
+                        {
+                            k: v
+                            for k, v in vars(current_permission).items()
+                            if not k.startswith("_")
+                        }
+                        if current_permission
+                        else {}
+                    )
+                    await client.set_chat_permissions(
+                        chat_id=chat_id,
+                        permissions=get_permission_list(
+                            current_dict,
+                            UNLOCK_CHAT_RESTRICTION[ltype.lower()],
+                        ),
+                    )
+                except RPCError:
+                    pass
             await send_message(message, text, parse_mode=ParseMode.MARKDOWN)
             return (
                 "<b>{}:</b>"
@@ -770,7 +855,9 @@ def _message_matches_lock(lockable, filter, locks, message) -> bool:
             )
         )
     if callable(filter) and filter(message):
-        return not (lockable != "bots" and _is_allowlisted(message, lockable))
+        return not (
+            lockable not in ("bots", "bot") and _is_allowlisted(message, lockable)
+        )
     return False
 
 
@@ -863,7 +950,7 @@ async def del_lockables(client, message: Message):
         return
     warn_on = bool(
         user
-        and matched != "bots"
+        and matched not in ("bots", "bot")
         and await asyncio.to_thread(toggle_sql.is_toggle_on, chat.id, LOCK_WARNS)
     )
     for lockable, filter in LOCK_TYPES.items():
@@ -995,9 +1082,9 @@ async def del_lockables(client, message: Message):
                 continue
             continue
         if callable(filter) and filter(message) and getattr(locks, lockable, False):
-            if lockable != "bots" and _is_allowlisted(message, lockable):
+            if lockable not in ("bots", "bot") and _is_allowlisted(message, lockable):
                 continue
-            if lockable == "bots":
+            if lockable in ("bots", "bot"):
                 new_members = message.new_chat_members or []
                 for new_mem in new_members:
                     if new_mem.is_bot:
@@ -1040,35 +1127,7 @@ async def build_lock_message(chat_id):
     if locks:
         res += "*" + "Current locks in this chat:" + "*"
         locklist = [
-            f"{key} = `{getattr(locks, key)}`"
-            for key in (
-                "sticker",
-                "audio",
-                "voice",
-                "document",
-                "video",
-                "contact",
-                "photo",
-                "gif",
-                "url",
-                "bots",
-                "forward",
-                "game",
-                "location",
-                "rtl",
-                "button",
-                "egame",
-                "phone",
-                "command",
-                "email",
-                "anonchannel",
-                "forwardchannel",
-                "forwardbot",
-                "videonote",
-                "emojicustom",
-                "stickerpremium",
-                "stickeranimated",
-            )
+            f"{key} = `{getattr(locks, key, False)}`" for key in sorted(LOCK_TYPES)
         ]
 
     permissions = await client.get_chat(chat_id)
@@ -1402,7 +1461,7 @@ async def __import_data__(chat_id, data, message):
     locks = data.get("locks", {})
     for itemlock in locks:
         if itemlock in LOCK_TYPES:
-            sql.update_lock(chat_id, itemlock, locked=True)
+            sql.update_lock(chat_id, _canonical_lock_name(itemlock), locked=True)
         elif itemlock in LOCK_CHAT_RESTRICTION:
             sql.update_restriction(chat_id, itemlock, locked=True)
         else:

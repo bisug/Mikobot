@@ -72,6 +72,12 @@ class Permissions(BASE):
     guestbot = Column(Boolean, default=False)
     zalgo = Column(Boolean, default=False)
     botlink = Column(Boolean, default=False)
+    album = Column(Boolean, default=False)
+    emoji = Column(Boolean, default=False)
+    forwarduser = Column(Boolean, default=False)
+    poll = Column(Boolean, default=False)
+    spoiler = Column(Boolean, default=False)
+    text = Column(Boolean, default=False)
     # JSON map of locktype to the reason (and inline action) set with /lock.
     lock_actions = Column(UnicodeText, default="")
 
@@ -108,6 +114,12 @@ class Permissions(BASE):
         self.guestbot = False
         self.zalgo = False
         self.botlink = False
+        self.album = False
+        self.emoji = False
+        self.forwarduser = False
+        self.poll = False
+        self.spoiler = False
+        self.text = False
         self.lock_actions = ""
 
     def __repr__(self):
@@ -214,6 +226,12 @@ class ChatLocks:
     guestbot: bool = False
     zalgo: bool = False
     botlink: bool = False
+    album: bool = False
+    emoji: bool = False
+    forwarduser: bool = False
+    poll: bool = False
+    spoiler: bool = False
+    text: bool = False
     lock_actions: str = ""
 
     @classmethod
