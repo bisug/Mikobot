@@ -523,3 +523,9 @@ def test_video_note_type_and_sender():
         )
     )
     client.send_video_note.assert_awaited_once_with(-100, "file-id", reply_markup="kb")
+
+
+def test_captcha_default_button_text_matches_docs():
+    from Database.sql import captcha_sql
+
+    assert captcha_sql.DEF_BUTTON_TEXT == "Click here to prove you're human"

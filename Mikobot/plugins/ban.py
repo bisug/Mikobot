@@ -377,6 +377,13 @@ async def kick(client, message: Message) -> str:
             pass
 
     if res:
+        try:
+            import Database.sql.captcha_sql as captcha_sql
+
+            await asyncio.to_thread(captcha_sql.reset_solved, chat.id, user_id)
+        except Exception:
+            LOGGER.exception("Failed to reset captcha state after kick")
+
         if not SILENT:
             await client.send_sticker(
                 chat.id,
