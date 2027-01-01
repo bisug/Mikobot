@@ -102,7 +102,7 @@ class WelcomeButtons(BASE):
     chat_id = Column(
         String,
         ForeignKey("welcome_pref.chat_id", onupdate="CASCADE", ondelete="CASCADE"),
-        primary_key=True,
+        nullable=False,
     )
     name = Column(UnicodeText, nullable=False)
     url = Column(UnicodeText, nullable=False)
@@ -121,7 +121,7 @@ class GoodbyeButtons(BASE):
     chat_id = Column(
         String,
         ForeignKey("welcome_pref.chat_id", onupdate="CASCADE", ondelete="CASCADE"),
-        primary_key=True,
+        nullable=False,
     )
     name = Column(UnicodeText, nullable=False)
     url = Column(UnicodeText, nullable=False)
