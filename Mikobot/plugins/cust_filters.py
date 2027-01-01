@@ -185,7 +185,7 @@ async def filter_cmd(client, message: Message):
             )
             return
         else:
-            keyword = args[1]
+            keyword = args[1].lower()
     else:
         extracted = split_quotes(args[1])
         if len(extracted) < 1:
@@ -313,6 +313,7 @@ async def stop_filter(client, message: Message):
         await send_message(message, "Specify the filter to stop.")
         return
 
+    filt = args[1].lower()
     chat_filters = sql.get_chat_triggers(chat_id)
 
     if not chat_filters:
@@ -320,8 +321,8 @@ async def stop_filter(client, message: Message):
         return
 
     for keyword in chat_filters:
-        if keyword == args[1]:
-            sql.remove_filter(chat_id, args[1])
+        if keyword == filt:
+            sql.remove_filter(chat_id, filt)
             await send_message(
                 message,
                 "Okay, I'll stop replying to that filter in *{}*.".format(chat_name),
@@ -681,9 +682,14 @@ def __stats__():
 
 
 async def __import_data__(chat_id, data, message):
+    # Filter import format is not supported yet; avoid writing to the wrong table.
     filters_data = data.get("filters", {})
-    for trigger in filters_data:
-        sql.add_to_blacklist(chat_id, trigger)
+    if filters_data:
+        LOGGER.warning(
+            "Skipped importing %s filter(s) for chat %s: unsupported format",
+            len(filters_data),
+            chat_id,
+        )
 
 
 def __migrate__(old_chat_id, new_chat_id):
