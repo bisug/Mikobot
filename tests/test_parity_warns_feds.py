@@ -317,7 +317,7 @@ async def test_quiet_fed_suppresses_join_notice(fed_sql, monkeypatch):
     toggle = MagicMock()
     toggle.is_toggle_on.return_value = True
     monkeypatch.setattr(feds, "toggle_sql", toggle)
-    monkeypatch.setattr(feds, "DRAGONS", ())
+    monkeypatch.setattr(feds, "SUDO_USERS", ())
     client = AsyncMock()
     member = MagicMock()
     member.status = ChatMemberStatus.OWNER
@@ -357,7 +357,7 @@ async def test_fbanlist_minicsv_export(fed_sql, monkeypatch):
     }
     monkeypatch.setattr(feds, "is_user_fed_owner", lambda *a: True)
     monkeypatch.setattr(feds, "chat_data", {})
-    monkeypatch.setattr(feds, "DRAGONS", ())
+    monkeypatch.setattr(feds, "SUDO_USERS", ())
     captured = []
 
     async def capture(**kwargs):

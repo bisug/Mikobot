@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import re
 import subprocess
 from pathlib import Path
@@ -48,19 +47,6 @@ def test_no_hardcoded_bot_tokens():
             )
 
 
-def test_elevated_users_json():
-    path = ROOT / "Mikobot" / "elevated_users.json"
-    assert path.exists()
-    data = json.loads(path.read_text(encoding="utf-8"))
-    for tier in ("devs", "sudos", "supports", "tigers", "whitelists"):
-        assert tier in data
-        assert isinstance(data[tier], list)
-        for user_id in data[tier]:
-            assert isinstance(user_id, int), (
-                f"User ID {user_id} in {tier} is not integer"
-            )
-
-
 def test_bot_review_covers_state_changing_commands():
     from Database.sql.bot2bot_sql import SETTING_COMMANDS
 
@@ -72,7 +58,6 @@ def test_bot_review_covers_state_changing_commands():
         "save",
         "connect",
         "promote",
-        "addsudo",
         "unbanall",
         "broadcast",
         "setfrules",
