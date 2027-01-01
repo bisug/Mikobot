@@ -108,6 +108,56 @@ async def test_swarn_hides_confirmation_but_keeps_log(warn_sql, monkeypatch):
     assert "#WARN" in log
 
 
+async def test_swarn_handler_deletes_reply_and_command(monkeypatch, warn_sql):
+    monkeypatch.setattr(
+        warns, "extract_user_and_text", AsyncMock(return_value=(42, "spam"))
+    )
+    warn_mock = AsyncMock(return_value="log")
+    monkeypatch.setattr(warns, "warn", warn_mock)
+    client = AsyncMock()
+    member = MagicMock()
+    member.user = _user(42)
+    client.get_chat_member.return_value = member
+
+    message = _message(["swarn", "42"])
+    message.reply_to_message = MagicMock()
+    message.reply_to_message.forum_topic_created = False
+    message.reply_to_message.from_user = _user(42)
+    message.reply_to_message.delete = AsyncMock()
+    message.delete = AsyncMock()
+
+    await warns.warn_user(client, message)
+
+    message.reply_to_message.delete.assert_awaited_once()
+    message.delete.assert_awaited_once()
+    assert warn_mock.await_args.kwargs["silent"] is True
+
+
+async def test_dwarn_handler_deletes_reply_but_not_command(monkeypatch, warn_sql):
+    monkeypatch.setattr(
+        warns, "extract_user_and_text", AsyncMock(return_value=(42, "spam"))
+    )
+    warn_mock = AsyncMock(return_value="log")
+    monkeypatch.setattr(warns, "warn", warn_mock)
+    client = AsyncMock()
+    member = MagicMock()
+    member.user = _user(42)
+    client.get_chat_member.return_value = member
+
+    message = _message(["dwarn", "42"])
+    message.reply_to_message = MagicMock()
+    message.reply_to_message.forum_topic_created = False
+    message.reply_to_message.from_user = _user(42)
+    message.reply_to_message.delete = AsyncMock()
+    message.delete = AsyncMock()
+
+    await warns.warn_user(client, message)
+
+    message.reply_to_message.delete.assert_awaited_once()
+    message.delete.assert_not_awaited()
+    assert warn_mock.await_args.kwargs["silent"] is False
+
+
 async def test_normal_warn_still_replies(warn_sql, monkeypatch):
     warn_sql.warn_user.return_value = (3, ["spam"])
     monkeypatch.setattr(warns, "is_user_admin", AsyncMock(return_value=False))
@@ -385,3 +435,30 @@ async def test_clear_frules_alias_clears_federation_rules(fed_sql, monkeypatch):
         "f1", "Rules is not set in this federation."
     )
     assert "cleared" in message.reply_text.await_args.args[0].lower()
+
+
+async def test_smute_deletes_reply_and_command(monkeypatch):
+    from Mikobot.plugins import mute as mute_plugin
+
+    monkeypatch.setattr(
+        mute_plugin, "extract_user_and_text", AsyncMock(return_value=(42, "spam"))
+    )
+    monkeypatch.setattr(mute_plugin, "check_user", AsyncMock(return_value=None))
+    client = AsyncMock()
+    member = MagicMock()
+    member.user = _user(42)
+    member.status = ChatMemberStatus.MEMBER
+    client.get_chat_member.return_value = member
+
+    message = _message(["smute", "42"])
+    message.reply_to_message = MagicMock()
+    message.reply_to_message.forum_topic_created = False
+    message.reply_to_message.delete = AsyncMock()
+    message.delete = AsyncMock()
+    message.message_thread_id = None
+
+    await mute_plugin.mute(client, message)
+
+    message.reply_to_message.delete.assert_awaited_once()
+    message.delete.assert_awaited_once()
+    client.send_message.assert_not_awaited()

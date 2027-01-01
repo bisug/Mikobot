@@ -370,7 +370,7 @@ async def kick(client, message: Message) -> str:
     except RPCError:
         res = False
 
-    if DELETE_MESSAGE and message.reply_to_message:
+    if (DELETE_MESSAGE or SILENT) and message.reply_to_message:
         try:
             await message.reply_to_message.delete()
         except RPCError:

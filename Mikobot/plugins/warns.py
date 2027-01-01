@@ -139,8 +139,9 @@ async def warn(
             )
         except RPCError as excp:
             if isinstance(excp, ReplyMessageIdInvalid):
-                # Reply without quoting, since the original message is gone.
-                await message.reply_text(
+                # Reply target was deleted (e.g. dwarn/swarn deleted it).
+                await client.send_message(
+                    chat.id,
                     reply,
                     reply_markup=keyboard,
                     parse_mode=ParseMode.HTML,
@@ -205,15 +206,24 @@ async def warn_user(client, message: Message) -> str:
     args = message.command[1:] if len(message.command) > 1 else []
     chat: Chat | None = message.chat
     warner: User | None = message.from_user
-    silent = message.command[0].lower() == "swarn"
+    cmd = message.command[0].lower()
+    silent = cmd == "swarn"
 
     user_id, reason = await extract_user_and_text(message, args)
     if (
-        message.text.startswith("/d")
+        cmd in ("dwarn", "swarn")
         and message.reply_to_message
         and not message.reply_to_message.forum_topic_created
     ):
-        await message.reply_to_message.delete()
+        try:
+            await message.reply_to_message.delete()
+        except RPCError:
+            pass
+    if silent:
+        try:
+            await message.delete()
+        except RPCError:
+            pass
     if user_id:
         if (
             message.reply_to_message
@@ -232,7 +242,8 @@ async def warn_user(client, message: Message) -> str:
             member = await client.get_chat_member(chat.id, user_id)
             return await warn(member.user, chat, reason, message, warner, silent=silent)
     else:
-        await message.reply_text("That is not a valid user ID.")
+        if not silent:
+            await message.reply_text("That is not a valid user ID.")
     return ""
 
 

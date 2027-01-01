@@ -79,10 +79,17 @@ async def mute(client, message: Message) -> str:
         return ""
 
     args = message.command[1:] if len(message.command) > 1 else []
-    silent = (
-        message.command[0].lower().lstrip("/!.$*+-") if message.command else ""
-    ) == "smute"
+    cmd = message.command[0].lower().lstrip("/!.$*+-") if message.command else ""
+    silent = cmd == "smute"
     if silent:
+        if (
+            message.reply_to_message
+            and not message.reply_to_message.forum_topic_created
+        ):
+            try:
+                await message.reply_to_message.delete()
+            except RPCError:
+                pass
         try:
             await message.delete()
         except RPCError:
