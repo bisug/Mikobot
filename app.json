@@ -2,12 +2,22 @@
    "name": "Mikobot",
    "description": "A versatile Telegram Group Management Bot running on pure Kurigram MTProto runtime.",
    "logo": "https://telegra.ph/file/4d370b478d90d98709398.jpg",
-   "keywords": ["telegram", "modular", "group", "management", "Miko"],
+   "keywords": [
+      "telegram",
+      "modular",
+      "group",
+      "management",
+      "Miko"
+   ],
    "repository": "https://github.com/bisug/Mikobot",
    "stack": "heroku-26",
    "buildpacks": [
-      { "url": "https://github.com/heroku/heroku-buildpack-activestorage-preview" },
-      { "url": "heroku/python" }
+      {
+         "url": "https://github.com/heroku/heroku-buildpack-activestorage-preview"
+      },
+      {
+         "url": "heroku/python"
+      }
    ],
    "formation": {
       "worker": {
@@ -51,33 +61,23 @@
          "value": ""
       },
       "DEV_USERS": {
-         "description": "Space-separated list of user IDs to assign as sudo users.",
+         "description": "Space-separated list of developer user IDs.",
          "required": false,
          "value": ""
       },
-      "DRAGONS": {
-         "description": "Space-separated list of user IDs to assign as sudo users.",
+      "SUDO_USERS": {
+         "description": "Space-separated list of sudo user IDs.",
+         "required": false,
+         "value": ""
+      },
+      "MOD_USERS": {
+         "description": "Space-separated list of moderator user IDs (display/listing only).",
          "required": false,
          "value": ""
       },
       "STRICT_GBAN": {
          "description": "Enforce global bans in new and old groups. A gbanned user who talks is banned.",
          "value": "True"
-      },
-      "DEMONS": {
-         "description": "Space-separated list of user IDs allowed to run the global ban command.",
-         "required": false,
-         "value": ""
-      },
-      "TIGERS": {
-         "description": "Space-separated list of user IDs the bot cannot ban.",
-         "required": false,
-         "value": ""
-      },
-      "WOLVES": {
-         "description": "Space-separated list of user IDs to whitelist. The bot cannot ban them.",
-         "required": false,
-         "value": ""
       },
       "SUPPORT_CHAT": {
          "description": "Your Telegram support group username. Users reach out there for help. Example: MyGroupChatUsernameBlah. Avoid pointing to Miko Support to prevent conflicts.",

@@ -40,13 +40,9 @@ services:
         sync: false
       - key: DEV_USERS
         sync: false
-      - key: DRAGONS
+      - key: SUDO_USERS
         sync: false
-      - key: DEMONS
-        sync: false
-      - key: WOLVES
-        sync: false
-      - key: TIGERS
+      - key: MOD_USERS
         sync: false
       - key: BL_CHATS
         sync: false
