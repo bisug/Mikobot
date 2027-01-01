@@ -78,6 +78,40 @@ def test_parse_add_arguments_keeps_single_trigger(plugins):
     )
 
 
+def test_blocklist_wildcards_match_docs_semantics(plugins):
+    matches = plugins.blacklist.matches_text
+
+    # * matches any non-space chars, ** matches any chars including spaces.
+    assert matches("bit*", "bit")
+    assert matches("bit*", "bits")
+    assert matches("bit*", "bitten")
+    assert matches("bit*", "bite")
+    assert matches("hi * you", "hi there you")
+    assert not matches("hi * you", "hi there, how are you")
+    assert matches("hi ** you", "hi there you")
+    assert matches("hi ** you", "hi there, how are you")
+
+    # ? matches exactly one non-space char.
+    assert matches("bit?", "bits")
+    assert matches("bit?", "bite")
+    assert not matches("bit?", "bit")
+    assert not matches("bit?", "bit of luck")
+
+    # Escaped wildcards are literals.
+    assert matches(r"what\?", "what?")
+    assert not matches(r"what\?", "whata")
+    assert matches(r"\*", "price is *")
+    assert not matches(r"\*", "price is x")
+    assert matches(r"foo\\bar", r"foo\bar")
+
+
+def test_blocklist_name_pattern_wildcards(plugins):
+    match = plugins.blacklist._match_pattern
+    assert match("*hamster*", "mr hamster jr")
+    assert match(r"coin\*", "coin*")
+    assert not match(r"coin\*", "coins")
+
+
 def test_new_settings_columns_exist(plugins):
     assert hasattr(blacklist_sql.BlacklistSettings, "default_reason")
     assert hasattr(blacklist_sql.BlackListFilters, "action")
