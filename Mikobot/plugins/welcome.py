@@ -536,6 +536,8 @@ async def new_member(client, message: Message):
                         cust_welcome = random.choice(
                             sql.DEFAULT_WELCOME_MESSAGES,
                         ).format(first=escape_markdown(first_name))
+                    elif "%%%" in cust_welcome:
+                        cust_welcome = random.choice(cust_welcome.split("%%%"))
 
                     if new_mem.last_name:
                         fullname = escape_markdown(
@@ -826,6 +828,8 @@ async def left_member(client, message: Message):
                     cust_goodbye = random.choice(sql.DEFAULT_GOODBYE_MESSAGES).format(
                         first=first_name,
                     )
+                elif "%%%" in cust_goodbye:
+                    cust_goodbye = random.choice(cust_goodbye.split("%%%"))
                 if left_mem.last_name:
                     fullname = "{} {}".format(first_name, left_mem.last_name)
                 else:
