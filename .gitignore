@@ -186,3 +186,7 @@ cython_debug/
 
 # Playwright MCP scratch output
 .playwright-mcp/
+
+# Session files
+*.session
+*.session-journal
