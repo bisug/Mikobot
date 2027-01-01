@@ -9,7 +9,7 @@ from pyrogram.types import ChatPermissions, InlineKeyboardButton, InlineKeyboard
 
 from Database.sql import fsub_sql as db
 from Mikobot import BOT_ID, OWNER_ID, app
-from Mikobot import DRAGONS as DEVS
+from Mikobot import SUDO_USERS as DEVS
 from Mikobot.events import on_callback, on_message, register
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.helper_funcs.chat_status import get_chat_administrators

@@ -13,7 +13,7 @@ from pyrogram.types import (
 )
 
 import Database.sql.connection_sql as sql
-from Mikobot import DEV_USERS, DRAGONS
+from Mikobot import DEV_USERS, SUDO_USERS
 from Mikobot.events import on_callback, on_message
 from Mikobot.plugins.helper_funcs import chat_status
 from Mikobot.plugins.helper_funcs.alternate import send_message, typing_action
@@ -164,7 +164,7 @@ async def connect_chat(client, message: Message):
             ismember = getstatusadmin.status == ChatMemberStatus.MEMBER
             isallow = await asyncio.to_thread(sql.allow_connect_to_chat, target_chat)
 
-            if (isadmin) or (isallow and ismember) or (user.id in DRAGONS):
+            if (isadmin) or (isallow and ismember) or (user.id in SUDO_USERS):
                 connection_status = await asyncio.to_thread(
                     sql.connect,
                     message.from_user.id,
@@ -287,7 +287,7 @@ async def connect_chat(client, message: Message):
         )
         ismember = getstatusadmin.status == ChatMemberStatus.MEMBER
         isallow = await asyncio.to_thread(sql.allow_connect_to_chat, chat.id)
-        if (isadmin) or (isallow and ismember) or (user.id in DRAGONS):
+        if (isadmin) or (isallow and ismember) or (user.id in SUDO_USERS):
             connection_status = await asyncio.to_thread(
                 sql.connect, message.from_user.id, chat.id
             )
@@ -362,11 +362,11 @@ async def connected(client_obj, message: Message, chat, user_id, need_admin=True
         if (
             (isadmin)
             or (isallow and ismember)
-            or (user.id in DRAGONS)
+            or (user.id in SUDO_USERS)
             or (user.id in DEV_USERS)
         ):
             if need_admin is True:
-                if isadmin or user_id in DRAGONS or user.id in DEV_USERS:
+                if isadmin or user_id in SUDO_USERS or user.id in DEV_USERS:
                     return conn_id
                 else:
                     await send_message(
@@ -429,7 +429,7 @@ async def connect_button(client, query: CallbackQuery):
         ismember = getstatusadmin.status == ChatMemberStatus.MEMBER
         isallow = await asyncio.to_thread(sql.allow_connect_to_chat, target_chat)
 
-        if (isadmin) or (isallow and ismember) or (user.id in DRAGONS):
+        if (isadmin) or (isallow and ismember) or (user.id in SUDO_USERS):
             connection_status = await asyncio.to_thread(
                 sql.connect, query.from_user.id, target_chat
             )

@@ -18,7 +18,7 @@ from pyrogram.types import (
 )
 
 from Database.sql import cust_filters_sql as sql
-from Mikobot import DEV_USERS, DRAGONS
+from Mikobot import DEV_USERS, SUDO_USERS
 from Mikobot import app as client
 from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
@@ -78,7 +78,7 @@ ENUM_FUNC_MAP = {
 
 class AntiSpam:
     def __init__(self):
-        self.whitelist = (DEV_USERS or []) + (DRAGONS or [])
+        self.whitelist = (DEV_USERS or []) + (SUDO_USERS or [])
         self.sec_limit = Rate(6, Duration.SECOND * 15)
         self.min_limit = Rate(20, Duration.MINUTE)
         self.hour_limit = Rate(100, Duration.HOUR)
@@ -578,7 +578,7 @@ async def rmall_filters(client, message: Message):
     chat = message.chat
     user = message.from_user
     member = await client.get_chat_member(chat.id, user.id)
-    if member.status != ChatMemberStatus.OWNER and user.id not in DRAGONS:
+    if member.status != ChatMemberStatus.OWNER and user.id not in SUDO_USERS:
         await message.reply_text(
             "Only the chat owner can clear all filters at once.",
         )
@@ -614,7 +614,7 @@ async def rmall_callback(client, query: CallbackQuery):
     msg = query.message
     member = await client.get_chat_member(chat.id, query.from_user.id)
     if query.data == "filters_rmall":
-        if member.status == ChatMemberStatus.OWNER or query.from_user.id in DRAGONS:
+        if member.status == ChatMemberStatus.OWNER or query.from_user.id in SUDO_USERS:
             allfilters = sql.get_chat_triggers(chat.id)
             if not allfilters:
                 await msg.edit_text("There are no filters to stop.")
@@ -635,7 +635,7 @@ async def rmall_callback(client, query: CallbackQuery):
         if member.status == ChatMemberStatus.MEMBER:
             await query.answer("You need to be admin to do this.")
     elif query.data == "filters_cancel":
-        if member.status == ChatMemberStatus.OWNER or query.from_user.id in DRAGONS:
+        if member.status == ChatMemberStatus.OWNER or query.from_user.id in SUDO_USERS:
             await msg.edit_text("Filter removal cancelled.")
             await query.answer()
             return

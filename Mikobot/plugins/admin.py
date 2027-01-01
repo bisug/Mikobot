@@ -21,7 +21,7 @@ from pyrogram.types import (
 )
 
 from Database.sql import toggle_sql
-from Mikobot import DRAGONS, chat_data
+from Mikobot import SUDO_USERS, chat_data
 from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.disable import disableable
@@ -51,7 +51,7 @@ async def _can_moderate(client, chat, admin_user, permission: str) -> bool:
     return (
         granted(member, permission)
         or member.status == ChatMemberStatus.OWNER
-        or admin_user.id in DRAGONS
+        or admin_user.id in SUDO_USERS
     )
 
 
@@ -668,7 +668,7 @@ async def unpinall(client, message: Message):
 
     admin_member = await client.get_chat_member(chat.id, user.id) if user else None
     if not (admin_member and admin_member.status == ChatMemberStatus.OWNER) and not (
-        user and user.id in DRAGONS
+        user and user.id in SUDO_USERS
     ):
         await message.reply_text("Only the chat owner can unpin all messages.")
         return
@@ -1143,7 +1143,7 @@ async def admin_callback(client, query: CallbackQuery):
 
         if (
             admin_member.status != ChatMemberStatus.OWNER
-            and admin_user.id not in DRAGONS
+            and admin_user.id not in SUDO_USERS
         ):
             await query.answer("Only the chat owner can unpin all messages.")
             return
