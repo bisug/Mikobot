@@ -71,11 +71,13 @@ async def purge(c: app, m: Message):
         await m.reply_text(text="Cannot purge messages in a basic group.")
         return
 
+    count = parse_purge_count(m.command[1:] if m.command else [])
     if m.reply_to_message:
-        await _purge(c, m, list(range(m.reply_to_message.id, m.id)))
+        start = m.reply_to_message.id
+        end = min(start + count, m.id) if count is not None else m.id
+        await _purge(c, m, list(range(start, end)))
         return
 
-    count = parse_purge_count(m.command[1:] if m.command else [])
     if count is not None:
         try:
             history = await c.get_chat_history(m.chat.id, limit=count)
@@ -97,9 +99,24 @@ async def spurge(c: app, m: Message):
         await m.reply_text(text="Cannot purge messages in a basic group.")
         return
 
+    count = parse_purge_count(m.command[1:] if m.command else [])
     if m.reply_to_message:
-        await _purge(c, m, list(range(m.reply_to_message.id, m.id)), silent=True)
+        start = m.reply_to_message.id
+        end = min(start + count, m.id) if count is not None else m.id
+        await _purge(c, m, list(range(start, end)), silent=True)
         return
+
+    if count is not None:
+        try:
+            history = await c.get_chat_history(m.chat.id, limit=count)
+            ids = [msg.id async for msg in history]
+        except RPCError:
+            await m.reply_text(text="Could not read the recent messages.")
+            return
+        ids.append(m.id)
+        await _purge(c, m, ids, silent=True)
+        return
+
     await m.reply_text("Reply to a message to start a silent purge.")
 
 

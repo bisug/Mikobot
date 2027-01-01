@@ -17,6 +17,7 @@ from pyrogram.types import (
     ChatAdministratorRights,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    LinkPreviewOptions,
     Message,
 )
 
@@ -596,12 +597,18 @@ async def pin(client, message: Message) -> None:
 async def unpin(client, message: Message):
     chat = message.chat
     user = message.from_user
+    target_message_id = (
+        message.reply_to_message.id if message.reply_to_message else None
+    )
 
     if (
         message.from_user
         and message.from_user.id == ChatID.ANONYMOUS_ADMIN
         and await _anon_must_verify(chat.id)
     ):
+        callback_data = "admin_=unpin"
+        if target_message_id:
+            callback_data = f"admin_=unpin={target_message_id}"
         await message.reply_text(
             text="You are an anonymous admin.",
             reply_markup=InlineKeyboardMarkup(
@@ -609,7 +616,7 @@ async def unpin(client, message: Message):
                     [
                         InlineKeyboardButton(
                             text="Click to prove Admin.",
-                            callback_data="admin_=unpin",
+                            callback_data=callback_data,
                             style=ButtonStyle.DANGER,
                         ),
                     ],
@@ -620,7 +627,10 @@ async def unpin(client, message: Message):
         return
 
     try:
-        await client.unpin_chat_message(chat.id)
+        if target_message_id:
+            await client.unpin_chat_message(chat.id, target_message_id)
+        else:
+            await client.unpin_chat_message(chat.id)
     except RPCError as excp:
         err_msg = str(getattr(excp, "message", None) or excp).lower()
         if "chat_not_modified" in err_msg:
@@ -813,14 +823,20 @@ async def admin_callback(client, query: CallbackQuery):
         "demote": 3,
         "title": 3,
         "pin": 4,
-        "unpin": 2,
+        "unpin": (2, 3),
         "unpinall": 2,
     }
+    expected = expected_parts.get(action)
+    valid_len = (
+        len(parts) == expected
+        if isinstance(expected, int)
+        else len(parts) in (expected or ())
+    )
     if (
         len(parts) < 2
         or parts[0] != "admin_"
         or action not in expected_parts
-        or len(parts) != expected_parts[action]
+        or not valid_len
     ):
         await query.answer("Invalid callback data.", show_alert=True)
         return
@@ -832,7 +848,13 @@ async def admin_callback(client, query: CallbackQuery):
             await query.answer("Invalid callback data.", show_alert=True)
             return
         payload = int(payload)
-    elif action == "pin" and parts[3] not in {"0", "1"}:
+    elif (
+        action == "pin"
+        and parts[3] not in {"0", "1"}
+        or action == "unpin"
+        and len(parts) == 3
+        and not payload.lstrip("-").isdigit()
+    ):
         await query.answer("Invalid callback data.", show_alert=True)
         return
 
@@ -1114,7 +1136,11 @@ async def admin_callback(client, query: CallbackQuery):
             return
 
         try:
-            await client.unpin_chat_message(chat.id)
+            message_id = int(payload) if payload else None
+            if message_id:
+                await client.unpin_chat_message(chat.id, message_id)
+            else:
+                await client.unpin_chat_message(chat.id)
         except RPCError as excp:
             err_msg = str(getattr(excp, "message", None) or excp).lower()
             if "chat_not_modified" in err_msg:
@@ -1203,20 +1229,56 @@ async def clean_linked_toggle(client, message: Message):
 @check_admin(permission="can_pin_messages", is_both=True)
 @on_message(filters.command("permapin"), filters.group, chained=True)
 async def permapin(client, message: Message):
-    text = (
-        " ".join(message.command[1:])
-        if message.command and len(message.command) > 1
-        else ""
-    )
-    if not text:
+    raw_text = message.text or message.caption or ""
+    parts = raw_text.split(None, 1)
+    if len(parts) >= 2 and parts[1].strip():
+        to_parse = parts[1]
+        offset = len(to_parse) - len(raw_text)
+    else:
+        to_parse = " ".join(message.command[1:]).strip() if message.command else ""
+        offset = 0
+    if not to_parse:
         await message.reply_text("Give me the text to pin.")
         return
+
+    from Mikobot.plugins.helper_funcs.misc import build_keyboard
+    from Mikobot.plugins.helper_funcs.string_handling import (
+        button_markdown_parser,
+        entities_map,
+        markdown_to_html,
+    )
+    from Mikobot.plugins.rules import rules_button
+    from Mikobot.utils.parser import extract_format_fillings, extract_rules_filling
+
+    text, buttons = button_markdown_parser(
+        to_parse,
+        entities=entities_map(message),
+        offset=offset,
+    )
+    text = (text or "").strip() or to_parse.strip()
+    text, format_opts = extract_format_fillings(text)
+    text, wants_rules = extract_rules_filling(text)
+    text = markdown_to_html(text)
+
+    keyboard = build_keyboard(buttons) if buttons else None
+    if wants_rules:
+        rows = (
+            list(keyboard.inline_keyboard)
+            if keyboard and keyboard.inline_keyboard
+            else []
+        )
+        rows.append([rules_button(message.chat.id)])
+        keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
 
     chat = message.chat
     pinned = await client.send_message(
         chat.id,
         text,
         parse_mode=ParseMode.HTML,
+        reply_markup=keyboard,
+        link_preview_options=LinkPreviewOptions(is_disabled=not format_opts["preview"]),
+        disable_notification=format_opts["nonotif"],
+        protect_content=format_opts["protect"],
         message_thread_id=message.message_thread_id if chat.is_forum else None,
     )
     await client.pin_chat_message(chat.id, pinned.id, disable_notification=False)
