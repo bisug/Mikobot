@@ -118,11 +118,22 @@ async def zombies_callback(_, callback):
         await callback.answer("Closed.")
         await callback.message.delete()
         return
-    if not await is_administrator(callback.from_user.id, callback.message):
+    message = callback.message
+    if not message or not callback.from_user:
+        return await callback.answer("This action is no longer valid.", show_alert=True)
+    if not await is_administrator(callback.from_user.id, message):
         return await callback.answer("You need admin permission.", show_alert=True)
+    if not await has_ban_rights(message, callback.from_user.id):
+        return await callback.answer(
+            "You don't have permission to ban users.", show_alert=True
+        )
+    if not await has_ban_rights(message):
+        return await callback.answer(
+            "I don't have permission to ban users.", show_alert=True
+        )
     await callback.answer("Removing deleted accounts.", show_alert=True)
-    status = await callback.message.edit("Removing deleted accounts.")
-    await _remove_deleted(callback.message, status)
+    status = await message.edit("Removing deleted accounts.")
+    await _remove_deleted(message, status)
 
 
 __help__ = """

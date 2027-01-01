@@ -372,7 +372,7 @@ async def ungban(client, message: Message):
     else:
         await send_to_list(client, SUDO_USERS, log_message, html=True)
 
-    chats = get_user_com_chats(user_id)
+    chats = await asyncio.to_thread(get_user_com_chats, user_id)
     ungbanned_chats = 0
 
     for chat in chats:
@@ -381,16 +381,19 @@ async def ungban(client, message: Message):
         if not sql.does_chat_gban(chat_id):
             continue
 
-        try:
-            member = await client.get_chat_member(chat_id, user_id)
-            if member.status == ChatMemberStatus.BANNED:
-                await client.unban_chat_member(chat_id, user_id)
-                ungbanned_chats += 1
+        for _attempt in range(2):
+            try:
+                member = await client.get_chat_member(chat_id, user_id)
+                if member.status == ChatMemberStatus.BANNED:
+                    await client.unban_chat_member(chat_id, user_id)
+                    ungbanned_chats += 1
+                break
 
-        except RPCError as excp:
-            if _matches_gban_error(excp, UNGBAN_ERRORS):
-                pass
-            else:
+            except FLOOD_WAIT_ERRORS as excp:
+                await asyncio.sleep(flood_wait_seconds(excp))
+            except RPCError as excp:
+                if _matches_gban_error(excp, UNGBAN_ERRORS):
+                    break
                 await message.reply_text(
                     f"Could not remove the global ban: {excp.message}"
                 )
@@ -407,7 +410,7 @@ async def ungban(client, message: Message):
                     )
                 return
 
-    sql.ungban_user(user_id)
+    await asyncio.to_thread(sql.ungban_user, user_id)
 
     if EVENT_LOGS:
         await log.edit_text(

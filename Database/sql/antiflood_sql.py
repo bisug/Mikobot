@@ -146,27 +146,24 @@ def set_flood(chat_id, amount):
 
 
 def update_flood(chat_id: str, user_id) -> bool:
-    if str(chat_id) not in CHAT_FLOOD:
-        return
+    with INSERTION_FLOOD_LOCK:
+        if str(chat_id) not in CHAT_FLOOD:
+            return False
 
-    curr_user_id, count, limit, timer, clearflood = CHAT_FLOOD.get(
-        str(chat_id), DEF_OBJ
-    )
+        curr_user_id, count, limit, timer, clearflood = CHAT_FLOOD.get(
+            str(chat_id), DEF_OBJ
+        )
 
-    if limit == 0:  # no antiflood
-        return False
+        if limit == 0:  # no antiflood
+            return False
 
-    if user_id != curr_user_id or user_id is None:
-        CHAT_FLOOD[str(chat_id)] = (user_id, DEF_COUNT, limit, timer, clearflood)
-        return False
+        if user_id != curr_user_id or user_id is None:
+            CHAT_FLOOD[str(chat_id)] = (user_id, DEF_COUNT, limit, timer, clearflood)
+            return False
 
-    count += 1
-    if count > limit:
-        CHAT_FLOOD[str(chat_id)] = (None, DEF_COUNT, limit, timer, clearflood)
-        return True
-
-    CHAT_FLOOD[str(chat_id)] = (user_id, count, limit, timer, clearflood)
-    return False
+        count += 1
+        CHAT_FLOOD[str(chat_id)] = (user_id, count, limit, timer, clearflood)
+        return count > limit
 
 
 def get_flood_limit(chat_id):
@@ -261,17 +258,19 @@ def get_flood_timer(chat_id) -> int:
 def track_message(chat_id, user_id, message_id) -> None:
     """Remember a message so the whole burst can be deleted later."""
     key = (str(chat_id), user_id)
-    messages = FLOOD_MESSAGES.setdefault(key, deque())
-    messages.append(message_id)
-    while len(messages) > MAX_TRACKED_MESSAGES:
-        messages.popleft()
+    with INSERTION_FLOOD_LOCK:
+        messages = FLOOD_MESSAGES.setdefault(key, deque())
+        messages.append(message_id)
+        while len(messages) > MAX_TRACKED_MESSAGES:
+            messages.popleft()
 
 
 def take_flooded_messages(chat_id, user_id) -> list:
     """Return and clear the tracked ids, keeping only what is past the limit."""
     key = (str(chat_id), user_id)
-    messages = FLOOD_MESSAGES.pop(key, deque())
-    FLOOD_WINDOWS.pop(key, None)
+    with INSERTION_FLOOD_LOCK:
+        messages = FLOOD_MESSAGES.pop(key, deque())
+        FLOOD_WINDOWS.pop(key, None)
     limit = get_flood_limit(chat_id)
     if not messages:
         return []
@@ -301,33 +300,32 @@ def update_flood_timer(chat_id, user_id, message_id=None) -> bool:
         return False
 
     now = time.time()
-    _prune_expired_flood_windows(now)
-    key = (str(chat_id), user_id)
-    bucket = FLOOD_WINDOWS.setdefault(key, deque())
-    bucket.append(now)
-    while bucket and bucket[0] <= now - window:
-        bucket.popleft()
-    if message_id is not None:
-        track_message(chat_id, user_id, message_id)
+    with INSERTION_FLOOD_LOCK:
+        _prune_expired_flood_windows(now)
+        key = (str(chat_id), user_id)
+        bucket = FLOOD_WINDOWS.setdefault(key, deque())
+        bucket.append(now)
+        while bucket and bucket[0] <= now - window:
+            bucket.popleft()
+        if message_id is not None:
+            track_message(chat_id, user_id, message_id)
 
-    if len(bucket) > limit:
-        FLOOD_WINDOWS.pop(key, None)
-        return True
-    return False
+        return len(bucket) > limit
 
 
 def clear_flood_state(chat_id, user_id=None) -> None:
     """Reset counters for one user, or the whole chat when user_id is None."""
-    if user_id is not None:
-        FLOOD_WINDOWS.pop((str(chat_id), user_id), None)
-        FLOOD_MESSAGES.pop((str(chat_id), user_id), None)
-        return
-    for store in (FLOOD_WINDOWS, FLOOD_MESSAGES):
-        for key in [k for k in store if k[0] == str(chat_id)]:
-            store.pop(key, None)
     with INSERTION_FLOOD_LOCK:
-        _, _, limit, timer, clearflood = CHAT_FLOOD.get(str(chat_id), DEF_OBJ)
-        CHAT_FLOOD[str(chat_id)] = (None, DEF_COUNT, limit, timer, clearflood)
+        if user_id is not None:
+            FLOOD_WINDOWS.pop((str(chat_id), user_id), None)
+            FLOOD_MESSAGES.pop((str(chat_id), user_id), None)
+            return
+        chat_key = str(chat_id)
+        for store in (FLOOD_WINDOWS, FLOOD_MESSAGES):
+            for key in [k for k in store if k[0] == chat_key]:
+                store.pop(key, None)
+        _, _, limit, timer, clearflood = CHAT_FLOOD.get(chat_key, DEF_OBJ)
+        CHAT_FLOOD[chat_key] = (None, DEF_COUNT, limit, timer, clearflood)
 
 
 @unit_of_work_guard
@@ -375,6 +373,8 @@ def __load_flood_settings():
             for chat in all_chats
         }
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load antiflood settings")
     finally:
         SESSION.close()

@@ -593,6 +593,19 @@ async def new_member(client, message: Message):
         if new_mem.is_bot:
             should_mute = False
 
+        captcha_enabled = False
+        try:
+            from Database.sql import captcha_sql
+
+            captcha_enabled = await asyncio.to_thread(
+                captcha_sql.is_captcha_enabled, chat.id
+            )
+        except Exception:
+            LOGGER.exception("Could not check captcha status for chat %s", chat.id)
+
+        if captcha_enabled:
+            should_mute = False
+
         if user.id == new_mem.id:
             if should_mute:
                 if welc_mutes == "soft":
@@ -734,6 +747,15 @@ async def check_not_bot(member, chat_id, message_id):
         return
     member_status = member_dict.get("status")
     if not member_status:
+        member_obj = None
+        try:
+            member_obj = await client.get_chat_member(chat_id, member.id)
+        except Exception:
+            LOGGER.exception(
+                "Unable to check unverified user %s in chat %s", member.id, chat_id
+            )
+        if member_obj is not None and member_obj.status == ChatMemberStatus.BANNED:
+            return
         try:
             await client.unban_chat_member(chat_id, member.id)
         except Exception:
@@ -763,7 +785,7 @@ async def left_member(client, message: Message):
         sql.get_gdbye_pref, chat.id
     )
 
-    if user.id == client.me.id:
+    if not user or user.id == client.me.id:
         return
 
     if should_goodbye:

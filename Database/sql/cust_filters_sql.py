@@ -336,7 +336,9 @@ def __load_chat_filters():
         }
 
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load cust_filters_sql data")
     finally:
         SESSION.close()
 

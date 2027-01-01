@@ -149,7 +149,9 @@ def __load_gbanned_userid_list():
             x.user_id for x in SESSION.scalars(select(GloballyBannedUsers)).all()
         }
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load global_bans_sql data")
     finally:
         SESSION.close()
 
@@ -165,7 +167,9 @@ def __load_gban_stat_list():
             if not x.setting
         }
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load global_bans_sql data")
     finally:
         SESSION.close()
 
@@ -173,9 +177,21 @@ def __load_gban_stat_list():
 @unit_of_work_guard
 def migrate_chat(old_chat_id, new_chat_id):
     with GBAN_SETTING_LOCK:
-        chat = SESSION.get(GbanSettings, str(old_chat_id))
+        old = str(old_chat_id)
+        new = str(new_chat_id)
+        chat = SESSION.get(GbanSettings, old)
         if chat:
-            chat.chat_id = new_chat_id
-            SESSION.add(chat)
+            target = SESSION.get(GbanSettings, new)
+            if target:
+                setting = target.setting
+                SESSION.delete(chat)
+            else:
+                setting = chat.setting
+                chat.chat_id = new
+                SESSION.add(chat)
+            GBANSTAT_LIST.discard(old)
+            GBANSTAT_LIST.discard(new)
+            if not setting:
+                GBANSTAT_LIST.add(new)
 
         SESSION.commit()

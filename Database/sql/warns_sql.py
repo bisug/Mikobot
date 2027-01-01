@@ -435,7 +435,9 @@ def __load_chat_warn_filters():
         }
 
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load warns_sql data")
     finally:
         SESSION.close()
 

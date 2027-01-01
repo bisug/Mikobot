@@ -72,9 +72,9 @@ async def get(
     private=False,
 ):
     # Notes stay grouped by their source chat even when delivered in PM.
-    chat_id = message.from_user.id if private and message.from_user else message.chat.id
     chat = connected_chat or message.chat
-    note_chat_id = message.chat.id
+    note_chat_id = chat.id
+    chat_id = message.from_user.id if private and message.from_user else message.chat.id
     note = sql.get_note(note_chat_id, notename)
 
     if note:
@@ -128,11 +128,7 @@ async def get(
             mention = (
                 mention_markdown(from_user.id, first_name) if from_user else first_name
             )
-            chatname = (
-                message.chat.title
-                if message.chat.type != ChatType.PRIVATE
-                else first_name
-            )
+            chatname = chat.title if chat.type != ChatType.PRIVATE else first_name
             user_id = (
                 from_user.id
                 if from_user
@@ -303,7 +299,8 @@ async def hash_get(client, msg: Message):
 @connection_status
 async def slash_get(client, msg: Message):
     connected_chat = getattr(msg, "connected_chat", None)
-    text, chat_id = msg.text or "", msg.chat.id
+    chat = connected_chat or msg.chat
+    text, chat_id = msg.text or "", chat.id
     no_slash = text[1:]
     note_list = sql.get_all_chat_notes(chat_id)
 
@@ -326,7 +323,8 @@ async def slash_get(client, msg: Message):
 @connection_status
 @check_admin(is_user=True)
 async def save(client, msg: Message):
-    chat_id = msg.chat.id
+    chat = getattr(msg, "connected_chat", None) or msg.chat
+    chat_id = chat.id
     args = msg.command[1:] if len(msg.command) > 1 else []
     if len(args) < 1:
         await msg.reply_text("Provide a name for the note.")
@@ -376,7 +374,8 @@ async def save(client, msg: Message):
 @check_admin(is_user=True)
 async def clear(client, message: Message):
     args = message.command[1:] if len(message.command) > 1 else []
-    chat_id = message.chat.id
+    chat = getattr(message, "connected_chat", None) or message.chat
+    chat_id = chat.id
     if len(args) >= 1:
         notename = args[0].lower()
 
@@ -457,7 +456,8 @@ async def clearall_btn(client, query: CallbackQuery):
 @on_message(*disableable(["notes", "saved"], admin_ok=True), chained=True)
 @connection_status
 async def list_notes(client, message: Message):
-    chat_id = message.chat.id
+    chat = getattr(message, "connected_chat", None) or message.chat
+    chat_id = chat.id
     note_list = sql.get_all_chat_notes(chat_id)
     msg = "Get a note with /notenumber or #notename.\n\nID    Note\n"
     for note_id, note in enumerate(note_list, 1):

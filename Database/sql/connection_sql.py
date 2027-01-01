@@ -251,6 +251,8 @@ def __load_user_history():
                 "conn_time": x.conn_time,
             }
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load connection_sql data")
     finally:
         SESSION.close()

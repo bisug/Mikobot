@@ -70,7 +70,7 @@ def enable_command(chat_id, enable):
         disabled = SESSION.get(Disable, (str(chat_id), enable))
 
         if disabled:
-            if enable in DISABLED.get(str(chat_id)):
+            if enable in DISABLED.get(str(chat_id), set()):
                 DISABLED.setdefault(str(chat_id), set()).remove(enable)
 
             SESSION.delete(disabled)
@@ -133,6 +133,8 @@ def __load_disabled_commands():
             DISABLED.setdefault(chat.chat_id, set()).add(chat.command)
 
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load disable_sql data")
     finally:
         SESSION.close()

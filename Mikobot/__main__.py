@@ -343,12 +343,19 @@ async def start(client, message: Message):
 
             elif args[0].lower().startswith("stngs_"):
                 match = re.match("stngs_(.*)", args[0].lower())
-                chat = await client.get_chat(match.group(1))
+                if not match:
+                    return
+                chat_id = match.group(1)
+                try:
+                    chat = await client.get_chat(chat_id)
+                except RPCError, ValueError:
+                    await message.reply_text("I couldn't access that chat.")
+                    return
 
                 if await is_user_admin(chat, message.from_user.id):
-                    await send_settings(match.group(1), message.from_user.id, False)
+                    await send_settings(chat_id, message.from_user.id, False)
                 else:
-                    await send_settings(match.group(1), message.from_user.id, True)
+                    await send_settings(chat_id, message.from_user.id, True)
 
             elif args[0][1:].isdigit() and "rules" in IMPORTED:
                 await IMPORTED["rules"].send_rules(
@@ -658,8 +665,16 @@ async def send_settings(chat_id, user_id, user=False):
             )
     else:
         if CHAT_SETTINGS:
-            chat = await app.get_chat(chat_id)
-            chat_name = chat.title
+            try:
+                chat = await app.get_chat(chat_id)
+            except RPCError, ValueError:
+                await app.send_message(
+                    user_id,
+                    "I couldn't access that chat's settings.",
+                    parse_mode=ParseMode.MARKDOWN,
+                )
+                return
+            chat_name = chat.title or "this chat"
             await app.send_message(
                 user_id,
                 text=f"Which module's settings do you want to check for {chat_name}?",
@@ -701,11 +716,16 @@ async def settings_button(client, query: CallbackQuery):
                 "You are no longer an administrator of this chat.", show_alert=True
             )
             return
+        chat_title = chat.title or "this chat"
         if mod_match:
             module = mod_match.group(2)
+            mod = CHAT_SETTINGS.get(module)
+            if mod is None:
+                await query.answer("Unknown module.", show_alert=True)
+                return
             text = (
-                f"*{escape_markdown(chat.title)}* settings for the *{CHAT_SETTINGS[module].__mod_name__}* module:\n\n"
-                + CHAT_SETTINGS[module].__chat_settings__(chat_id, user.id)
+                f"*{escape_markdown(chat_title)}* settings for the *{mod.__mod_name__}* module:\n\n"
+                + mod.__chat_settings__(chat_id, user.id)
             )
             await query.message.reply_text(
                 text=text,
@@ -718,7 +738,7 @@ async def settings_button(client, query: CallbackQuery):
         elif prev_match:
             curr_page = int(prev_match.group(2))
             await query.message.reply_text(
-                f"Choose a settings category for {chat.title}:",
+                f"Choose a settings category for {chat_title}:",
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=paginate_modules(
                         curr_page - 1, CHAT_SETTINGS, "stngs", chat=chat_id
@@ -729,7 +749,7 @@ async def settings_button(client, query: CallbackQuery):
         elif next_match:
             next_page = int(next_match.group(2))
             await query.message.reply_text(
-                f"Choose a settings category for {chat.title}:",
+                f"Choose a settings category for {chat_title}:",
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=paginate_modules(
                         next_page + 1, CHAT_SETTINGS, "stngs", chat=chat_id
@@ -739,7 +759,7 @@ async def settings_button(client, query: CallbackQuery):
 
         elif back_match:
             await query.message.reply_text(
-                text=f"Choose a settings category for {escape_markdown(chat.title)}:",
+                text=f"Choose a settings category for {escape_markdown(chat_title)}:",
                 reply_markup=InlineKeyboardMarkup(
                     inline_keyboard=paginate_modules(
                         0, CHAT_SETTINGS, "stngs", chat=chat_id
@@ -757,6 +777,8 @@ async def settings_button(client, query: CallbackQuery):
             "Message can't be deleted",
         ]:
             LOGGER.exception("Exception in settings buttons. %s", str(query.data))
+    except KeyError, ValueError, TypeError:
+        await query.answer()
 
 
 async def get_settings(client, message: Message):
@@ -817,10 +839,11 @@ async def help_button(client, query: CallbackQuery):
     try:
         if mod_match:
             module = mod_match.group(1)
-            text = (
-                f"*Help for {HELPABLE[module].__mod_name__}*\n"
-                + HELPABLE[module].__help__
-            )
+            mod = HELPABLE.get(module)
+            if mod is None:
+                await query.answer("Unknown module.", show_alert=True)
+                return
+            text = f"*Help for {mod.__mod_name__}*\n" + mod.__help__
             await query.message.edit_text(
                 text=text,
                 parse_mode=ParseMode.MARKDOWN,
@@ -863,6 +886,8 @@ async def help_button(client, query: CallbackQuery):
 
     except RPCError:
         pass
+    except KeyError, ValueError, TypeError:
+        await query.answer()
 
 
 @sudo_plus

@@ -359,7 +359,9 @@ def __load_chat_blacklists():
         CHAT_BLACKLISTS = {x: set(y) for x, y in CHAT_BLACKLISTS.items()}
 
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load blacklist_sql data")
     finally:
         SESSION.close()
 
@@ -383,7 +385,9 @@ def __load_chat_settings_blacklists():
             }
 
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load blacklist_sql data")
     finally:
         SESSION.close()
 

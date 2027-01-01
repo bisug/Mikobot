@@ -381,7 +381,9 @@ def __load_locks_cache():
             for row in rows:
                 PERM_CACHE[row.chat_id] = ChatLocks.from_row(row)
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load locks cache")
     finally:
         SESSION.close()
 

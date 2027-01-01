@@ -198,14 +198,19 @@ async def enforce(client, event, handler) -> bool:
                     # The first send is awaited here rather than left to the
                     # repeat: a handler that finishes before the loop ever runs
                     # the repeat would show no indicator at all.
-                    await client.send_chat_action(chat_id, chat_action)
-                    await stack.enter_async_context(
-                        _repeat_action(
-                            client,
+                    try:
+                        await client.send_chat_action(chat_id, chat_action)
+                    except Exception:
+                        LOGGER.debug(
+                            "Could not send chat action %s to %s",
+                            action,
                             chat_id,
-                            chat_action,
+                            exc_info=True,
                         )
-                    )
+                    else:
+                        await stack.enter_async_context(
+                            _repeat_action(client, chat_id, chat_action)
+                        )
                 continue
 
             if spec["kind"] == "connection_status":
@@ -256,8 +261,20 @@ async def _connected_chat(client, event):
     user = getattr(event, "from_user", None)
     if chat is None or user is None:
         return None
-    conn = await connection.connected(client, event, chat, user.id, need_admin=False)
-    return await client.get_chat(conn) if conn else None
+    try:
+        conn = await connection.connected(
+            client, event, chat, user.id, need_admin=False
+        )
+    except Exception:
+        LOGGER.exception("Could not resolve connected chat")
+        return None
+    if not conn:
+        return None
+    try:
+        return await client.get_chat(conn)
+    except RPCError:
+        LOGGER.warning("Could not fetch connected chat %s", conn)
+        return None
 
 
 async def _denial(client, event, spec, status):

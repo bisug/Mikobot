@@ -22,6 +22,7 @@ MEMBERSHIP_CACHE = TTLCache(maxsize=20_000, ttl=45, timer=perf_counter)
 
 
 async def participant_check(client, channel, user_id, *, fresh: bool = False):
+    """Return True/False when membership is known, or None when it cannot be verified."""
     key = (str(channel).lower(), int(user_id))
     if not fresh:
         cached = MEMBERSHIP_CACHE.get(key)
@@ -29,8 +30,6 @@ async def participant_check(client, channel, user_id, *, fresh: bool = False):
             return cached
     try:
         await client.get_chat_member(channel, int(user_id))
-        MEMBERSHIP_CACHE[key] = True
-        return True
     except UserNotParticipant:
         MEMBERSHIP_CACHE[key] = False
         return False
@@ -40,12 +39,15 @@ async def participant_check(client, channel, user_id, *, fresh: bool = False):
             channel,
             user_id,
         )
-        return False
+        return None
     except Exception:
         LOGGER.exception(
             "Unable to check channel %s membership for user %s", channel, user_id
         )
-        return False
+        return None
+    else:
+        MEMBERSHIP_CACHE[key] = True
+        return True
 
 
 @register(pattern=rf"^{F_SUBSCRIBE_COMMAND} ?(.*)")
@@ -133,7 +135,8 @@ async def force_subscribe_new_message(client, message):
         )
         return
     channel = settings["channel"]
-    if await participant_check(client, channel, message.from_user.id):
+    is_member = await participant_check(client, channel, message.from_user.id)
+    if is_member is not False:
         return
     name = message.from_user.first_name.replace("<", "&lt;").replace(">", "&gt;")
     markup = InlineKeyboardMarkup(
@@ -171,13 +174,43 @@ async def unmute_force_subscribe(client, callback):
     if not settings:
         return await callback.answer("Force subscribe is disabled.", show_alert=True)
     channel = settings["channel"]
-    if not await participant_check(client, channel, user_id, fresh=True):
+    is_member = await participant_check(client, channel, user_id, fresh=True)
+    if is_member is None:
+        return await callback.answer(
+            "I couldn't verify channel membership right now. Try again in a moment.",
+            show_alert=True,
+        )
+    if not is_member:
         return await callback.answer(
             "Join the channel first to be unmuted.", show_alert=True
         )
-    await client.restrict_chat_member(
-        callback.message.chat.id, user_id, ChatPermissions(can_send_messages=True)
-    )
+
+    chat = callback.message.chat
+    permissions = getattr(chat, "permissions", None)
+    if permissions is None:
+        try:
+            permissions = (await client.get_chat(chat.id)).permissions
+        except Exception:
+            permissions = None
+    if permissions is None:
+        permissions = ChatPermissions(
+            can_send_messages=True,
+            can_send_media_messages=True,
+            can_send_other_messages=True,
+            can_add_web_page_previews=True,
+            can_send_polls=True,
+            can_invite_users=True,
+            can_pin_messages=False,
+            can_change_info=False,
+        )
+
+    try:
+        await client.restrict_chat_member(chat.id, user_id, permissions)
+    except Exception:
+        LOGGER.exception("Failed to unmute user %s in chat %s", user_id, chat.id)
+        return await callback.answer(
+            "I couldn't unmute you. Try again.", show_alert=True
+        )
     await callback.answer("You are unmuted.")
     await callback.message.delete()
 
