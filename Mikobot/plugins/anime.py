@@ -1848,13 +1848,13 @@ query ($search: String, $page: Int) {
             total
             hasNextPage
         }
-  	    studios (search: $search) {
-    	    id
-    	    name
-  	        siteUrl
+        studios (search: $search) {
+            id
+            name
+            siteUrl
             isFavourite
-  	    }
-	}
+        }
+    }
 }
 """
 
