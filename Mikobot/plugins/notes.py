@@ -23,7 +23,11 @@ from Mikobot import app as client
 from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.disable import disableable
-from Mikobot.plugins.helper_funcs.chat_status import check_admin, connection_status
+from Mikobot.plugins.helper_funcs.chat_status import (
+    check_admin,
+    connection_status,
+    is_user_admin,
+)
 from Mikobot.plugins.helper_funcs.misc import build_keyboard, revert_buttons
 from Mikobot.plugins.helper_funcs.msg_types import get_note_type, video_note_sender
 from Mikobot.plugins.helper_funcs.string_handling import (
@@ -88,8 +92,27 @@ async def get(
             reply_id = message.reply_to_message.id
         else:
             reply_id = message.id
+
+        raw_value = note.value or ""
+        admin_only = "{admin}" in raw_value
+        force_private = "{private}" in raw_value and "{noprivate}" not in raw_value
+        force_chat = "{noprivate}" in raw_value
+        if force_private:
+            private = True
+        if force_chat:
+            private = False
+        if admin_only:
+            viewer = message.from_user
+            if not viewer or not await is_user_admin(chat, viewer.id):
+                return
+        raw_value = (
+            raw_value.replace("{admin}", "")
+            .replace("{noprivate}", "")
+            .replace("{private}", "")
+        )
+
         valid_format = escape_invalid_curly_brackets(
-            note.value,
+            raw_value,
             VALID_NOTE_FORMATTERS,
         )
         if valid_format:
