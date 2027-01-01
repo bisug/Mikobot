@@ -133,6 +133,8 @@ def __load_disabled_commands():
             DISABLED.setdefault(chat.chat_id, set()).add(chat.command)
 
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load disable_sql data")
     finally:
         SESSION.close()

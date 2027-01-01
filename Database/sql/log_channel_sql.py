@@ -274,6 +274,8 @@ def __load_log_channels():
         all_chats = SESSION.scalars(select(GroupLogs)).all()
         CHANNELS = {chat.chat_id: chat.log_channel for chat in all_chats}
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load log_channel_sql data")
     finally:
         SESSION.close()

@@ -1131,7 +1131,9 @@ def __load_all_feds():
                 "fed_reason": bool(x.fed_reason),
             }
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load feds_sql data")
     finally:
         SESSION.close()
 
@@ -1148,7 +1150,9 @@ def __load_all_feds_chats():
             FEDERATION_CHATS[x.chat_id] = {"chat_name": x.chat_name, "fid": x.fed_id}
             FEDERATION_CHATS_BYID.setdefault(x.fed_id, []).append(x.chat_id)
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load feds_sql data")
     finally:
         SESSION.close()
 
@@ -1165,7 +1169,9 @@ def __load_all_feds_banned():
             user_ids = FEDERATION_BANNED_USERID.setdefault(str(fed_id), set())
             user_ids.add(int(user_id))
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load feds_sql data")
     finally:
         SESSION.close()
 
@@ -1179,7 +1185,9 @@ def __load_all_feds_settings():
         for x in getuser:
             FEDERATION_NOTIFICATION[str(x.user_id)] = x.should_report
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load feds_sql data")
     finally:
         SESSION.close()
 
@@ -1200,6 +1208,8 @@ def __load_feds_subscriber():
                 subscription.fed_id
             )
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load feds_sql data")
     finally:
         SESSION.close()

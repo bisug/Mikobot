@@ -88,7 +88,10 @@ def is_approved(chat_id, user_id):
     try:
         row = SESSION.get(Approvals, key)
         val = bool(row)
-        _remember_approved(key, val)
+        with APPROVE_INSERTION_LOCK:
+            if key in APPROVED:
+                return APPROVED[key]
+            APPROVED[key] = val
         return val
     finally:
         SESSION.close()

@@ -84,6 +84,8 @@ def __load_afk_users():
             if user.is_afk
         }
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load afk_sql data")
     finally:
         SESSION.close()

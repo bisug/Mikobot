@@ -373,6 +373,8 @@ def __load_flood_settings():
             for chat in all_chats
         }
     except Exception:
-        pass
+        from Mikobot.logger import LOGGER
+
+        LOGGER.exception("Failed to load antiflood settings")
     finally:
         SESSION.close()
