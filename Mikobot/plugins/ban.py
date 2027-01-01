@@ -16,8 +16,8 @@ from pyrogram.types import (
 from Mikobot import (
     BAN_STICKER,
     DEV_USERS,
-    DRAGONS,
     OWNER_ID,
+    SUDO_USERS,
     chat_data,
     store,
 )
@@ -107,7 +107,7 @@ async def ban(client, message: Message) -> str:
             )
             or member.status == ChatMemberStatus.OWNER
         )
-        and user.id not in DRAGONS
+        and user.id not in SUDO_USERS
     ):
         await message.reply_text(
             "You do not have permission to ban that user.",
@@ -136,9 +136,9 @@ async def ban(client, message: Message) -> str:
                 await message.reply_text("I cannot act against that user.")
             elif user_id in DEV_USERS:
                 await message.reply_text("I cannot act against a protected user.")
-            elif user_id in DRAGONS:
+            elif user_id in SUDO_USERS:
                 await message.reply_text(
-                    "I cannot act against a Dragon.",
+                    "I cannot act against a Sudo user.",
                 )
             else:
                 await message.reply_text("This user has immunity and cannot be banned.")
@@ -528,7 +528,7 @@ async def unban(client, message: Message) -> str:
 async def selfunban(client, message: Message) -> str:
     user = message.from_user
     args = message.command[1:] if len(message.command) > 1 else []
-    if not user or user.id not in DRAGONS:
+    if not user or user.id not in SUDO_USERS:
         return
 
     try:
@@ -590,7 +590,7 @@ async def bans_callback(client, query: CallbackQuery):
             and granted(member, "can_restrict_members")
         )
         or member.status == ChatMemberStatus.OWNER
-        or admin_user.id in DRAGONS
+        or admin_user.id in SUDO_USERS
     ):
         pass
     else:
@@ -641,9 +641,9 @@ async def bans_callback(client, query: CallbackQuery):
                     await message.edit_text("I cannot act against that user.")
                 elif user_id in DEV_USERS:
                     await message.edit_text("I cannot act against a protected user.")
-                elif user_id in DRAGONS:
+                elif user_id in SUDO_USERS:
                     await message.edit_text(
-                        "I cannot act against a Dragon.",
+                        "I cannot act against a Sudo user.",
                     )
                 else:
                     await message.edit_text(

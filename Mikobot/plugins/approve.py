@@ -12,7 +12,7 @@ from pyrogram.types import (
 )
 
 import Database.sql.approve_sql as sql
-from Mikobot import DRAGONS
+from Mikobot import SUDO_USERS
 from Mikobot.events import on_callback, on_message
 from Mikobot.plugins.disable import disableable
 from Mikobot.plugins.helper_funcs.chat_status import check_admin
@@ -168,7 +168,7 @@ async def unapproveall(client, message: Message):
         await message.reply_text(f"No users are approved in {html.escape(chat.title)}.")
         return
 
-    if member.status != ChatMemberStatus.OWNER and user.id not in DRAGONS:
+    if member.status != ChatMemberStatus.OWNER and user.id not in SUDO_USERS:
         await message.reply_text(
             "Only the chat owner can unapprove all users at once.",
         )
@@ -204,7 +204,7 @@ async def unapproveall_btn(client, query: CallbackQuery):
     message = query.message
     member = await client.get_chat_member(chat.id, query.from_user.id)
     if query.data == "unapproveall_user":
-        if member.status == ChatMemberStatus.OWNER or query.from_user.id in DRAGONS:
+        if member.status == ChatMemberStatus.OWNER or query.from_user.id in SUDO_USERS:
             approved_users = sql.list_approved(chat.id)
             users = [int(i.user_id) for i in approved_users]
             for user_id in users:
@@ -219,7 +219,7 @@ async def unapproveall_btn(client, query: CallbackQuery):
         if member.status == ChatMemberStatus.MEMBER:
             await query.answer("You need to be an admin to do that.")
     elif query.data == "unapproveall_cancel":
-        if member.status == ChatMemberStatus.OWNER or query.from_user.id in DRAGONS:
+        if member.status == ChatMemberStatus.OWNER or query.from_user.id in SUDO_USERS:
             await message.edit_text("Removing all approved users has been cancelled.")
             await query.answer()
             return ""

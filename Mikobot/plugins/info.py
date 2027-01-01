@@ -14,9 +14,17 @@ from pyrogram.types import (
 )
 
 from Database.sql.approve_sql import is_approved
-from Mikobot import ALIVE_IMG, BOT_NAME, DEV_USERS, DRAGONS, INFOPIC, OWNER_ID
+from Mikobot import (
+    ALIVE_IMG,
+    BOT_NAME,
+    DEV_USERS,
+    INFOPIC,
+    MOD_USERS,
+    OWNER_ID,
+    SUDO_USERS,
+)
 from Mikobot.events import on_message
-from Mikobot.plugins.helper_funcs.chat_status import support_plus
+from Mikobot.plugins.helper_funcs.chat_status import sudo_plus
 from Mikobot.plugins.users import get_user_id
 from Mikobot.utils.consts import ChatID
 from Mikobot.utils.parser import mention_html
@@ -133,19 +141,14 @@ async def info(client, message: Message):
 
         from Mikobot.__main__ import USER_INFO
 
-        disaster_level_present = False
-
         if chat_obj.id == OWNER_ID:
             head += "\n\n<b>Role: Owner.</b>"
-            disaster_level_present = True
         elif chat_obj.id in DEV_USERS:
             head += "\n\n<b>Role: Developer.</b>"
-            disaster_level_present = True
-        elif chat_obj.id in DRAGONS:
-            head += "\n\n<b>Role: Dragon.</b>"
-            disaster_level_present = True
-        if disaster_level_present:
-            head += " [?]"
+        elif chat_obj.id in SUDO_USERS:
+            head += "\n\n<b>Role: Sudo.</b>"
+        elif chat_obj.id in MOD_USERS:
+            head += "\n\n<b>Role: Moderator.</b>"
 
         for mod in USER_INFO:
             try:
@@ -204,7 +207,7 @@ async def info(client, message: Message):
                 await reply_with_text(escape(head))
 
 
-@support_plus
+@sudo_plus
 @on_message(filters.command(["stats", "gstats"]), chained=True)
 async def stats(client, message: Message):
     from Mikobot.__main__ import STATS

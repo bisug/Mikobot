@@ -15,10 +15,10 @@ from Database.sql.users_sql import get_user_com_chats
 from Mikobot import (
     BOT_ID,
     DEV_USERS,
-    DRAGONS,
     EVENT_LOGS,
     OWNER_ID,
     STRICT_GBAN,
+    SUDO_USERS,
     SUPPORT_CHAT,
 )
 from Mikobot.events import on_message
@@ -27,7 +27,7 @@ from Mikobot.plugins.helper_funcs.chat_status import (
     check_admin,
     granted,
     is_user_admin,
-    support_plus,
+    sudo_plus,
 )
 from Mikobot.plugins.helper_funcs.extraction import extract_user, extract_user_and_text
 from Mikobot.plugins.helper_funcs.misc import send_to_list
@@ -136,7 +136,7 @@ async def enforce_gban(client, message: Message):
             await check_and_ban(client, message, reply_user.id, should_message=False)
 
 
-@support_plus
+@sudo_plus
 @on_message(filters.command("gban"), chained=True)
 async def gban(client, message: Message):
     args = message.command[1:] if message.command else []
@@ -158,7 +158,7 @@ async def gban(client, message: Message):
         )
         return
 
-    if int(user_id) in DRAGONS:
+    if int(user_id) in SUDO_USERS:
         await message.reply_text(
             "That user is a dragon and cannot be banned.",
         )
@@ -242,7 +242,7 @@ async def gban(client, message: Message):
             )
 
     else:
-        await send_to_list(client, DRAGONS, log_message, html=True)
+        await send_to_list(client, SUDO_USERS, log_message, html=True)
 
     await asyncio.to_thread(sql.gban_user, user_id, user_username or user_name, reason)
 
@@ -278,7 +278,7 @@ async def gban(client, message: Message):
                 else:
                     await send_to_list(
                         client,
-                        DRAGONS,
+                        SUDO_USERS,
                         f"Could not globally ban: {excp.message}",
                     )
                 await asyncio.to_thread(sql.ungban_user, user_id)
@@ -292,7 +292,7 @@ async def gban(client, message: Message):
     else:
         await send_to_list(
             client,
-            DRAGONS,
+            SUDO_USERS,
             f"Global ban complete (user banned in <code>{gbanned_chats}</code> chats).",
             html=True,
         )
@@ -314,7 +314,7 @@ async def gban(client, message: Message):
         LOGGER.debug("Could not DM the gban notice to %s", user_id, exc_info=True)
 
 
-@support_plus
+@sudo_plus
 @on_message(filters.command("ungban"), chained=True)
 async def ungban(client, message: Message):
     args = message.command[1:] if message.command else []
@@ -370,7 +370,7 @@ async def ungban(client, message: Message):
                 + "\n\nFormatting has been disabled due to an unexpected error.",
             )
     else:
-        await send_to_list(client, DRAGONS, log_message, html=True)
+        await send_to_list(client, SUDO_USERS, log_message, html=True)
 
     chats = get_user_com_chats(user_id)
     ungbanned_chats = 0
@@ -415,7 +415,7 @@ async def ungban(client, message: Message):
             parse_mode=ParseMode.HTML,
         )
     else:
-        await send_to_list(client, DRAGONS, "Global ban removed.")
+        await send_to_list(client, SUDO_USERS, "Global ban removed.")
 
     end_time = time.time()
     ungban_time = round((end_time - start_time), 2)
@@ -427,7 +427,7 @@ async def ungban(client, message: Message):
         await message.reply_text(f"Global ban removed. Took {ungban_time} sec")
 
 
-@support_plus
+@sudo_plus
 @on_message(filters.command("gbanlist"), chained=True)
 async def gbanlist(client, message: Message):
     banned_users = sql.get_gban_list()
@@ -477,7 +477,7 @@ async def gbanstat(client, message: Message):
 
 
 def __stats__():
-    return f"• {sql.num_gbanned_users()} globally banned users."
+    return f"â€¢ {sql.num_gbanned_users()} globally banned users."
 
 
 def __user_info__(user_id):
@@ -487,7 +487,7 @@ def __user_info__(user_id):
         return ""
     if user_id == BOT_ID:
         return ""
-    if int(user_id) in DRAGONS:
+    if int(user_id) in SUDO_USERS:
         return ""
     if is_gbanned:
         text = text.format("Yes")

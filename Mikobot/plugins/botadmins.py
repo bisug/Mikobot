@@ -7,10 +7,10 @@ from pyrogram import filters
 from pyrogram.enums import ParseMode
 from pyrogram.types import Message
 
-from Mikobot import DEMONS, DEV_USERS, DRAGONS, OWNER_ID, WOLVES
+from Mikobot import DEV_USERS, MOD_USERS, OWNER_ID, SUDO_USERS
 from Mikobot.events import on_message
 from Mikobot.logger import LOGGER
-from Mikobot.plugins.helper_funcs.chat_status import support_plus
+from Mikobot.plugins.helper_funcs.chat_status import sudo_plus
 from Mikobot.utils.parser import mention_html
 
 
@@ -29,27 +29,23 @@ async def get_users_list(user_ids):
     ]
 
 
-@support_plus
+@sudo_plus
 @on_message(filters.command("botadmins"), chained=True)
 async def botstaff(client, message: Message):
     owner_info = mention_html(OWNER_ID, "Owner")
     reply = f"<b>Owner:</b> {owner_info} (<code>{OWNER_ID}</code>)\n"
 
-    true_dev = list(set(DEV_USERS) - {OWNER_ID})
-    reply += "\n\n<b>Special grade users:</b>\n"
-    reply += "\n".join(await get_users_list(true_dev)) or "No Dev Users"
+    true_dev = sorted(set(DEV_USERS) - {OWNER_ID})
+    reply += "\n\n<b>Developers:</b>\n"
+    reply += "\n".join(await get_users_list(true_dev)) or "No Developer Users"
 
-    true_sudo = list(set(DRAGONS) - set(DEV_USERS))
-    reply += "\n\n<b>A grade users:</b>\n"
+    true_sudo = sorted(set(SUDO_USERS) - set(DEV_USERS))
+    reply += "\n\n<b>Sudo users:</b>\n"
     reply += "\n".join(await get_users_list(true_sudo)) or "No Sudo Users"
 
-    reply += "\n\n<b>B grade users:</b>\n"
-    reply += "\n".join(await get_users_list(DEMONS)) or "No Demon Users"
-
-    reply += "\n\n<b>Normal grade users:</b>\n"
-    reply += (
-        "\n".join(await get_users_list(WOLVES)) or "No additional whitelisted users"
-    )
+    true_mod = sorted(set(MOD_USERS) - set(SUDO_USERS))
+    reply += "\n\n<b>Moderators:</b>\n"
+    reply += "\n".join(await get_users_list(true_mod)) or "No Moderator Users"
 
     await message.reply_text(reply, parse_mode=ParseMode.HTML)
     LOGGER.info(f"{message.from_user.id} fetched botstaff in {message.chat.id}")

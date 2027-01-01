@@ -5,17 +5,18 @@ from cachetools import TTLCache
 from pyrogram.enums import ChatMembersFilter, ChatMemberStatus, ChatType
 from pyrogram.errors import RPCError
 
-from Mikobot import DEL_CMDS, DEV_USERS, DRAGONS, SUPPORT_CHAT, app
+from Mikobot import DEL_CMDS, DEV_USERS, MOD_USERS, SUDO_USERS, SUPPORT_CHAT, app
 from Mikobot.utils.consts import ChatID
 from Mikobot.utils.gate import requirement
 
-# DEV_USERS, DRAGONS, DEL_CMDS and SUPPORT_CHAT are read off this module by
-# the gate at request time, so they are re-exported rather than unused.
+# DEV_USERS, SUDO_USERS, MOD_USERS, DEL_CMDS and SUPPORT_CHAT are read off this
+# module by the gate at request time, so they are re-exported rather than unused.
 __all__ = [
     "ADMIN_CACHE",
     "DEL_CMDS",
     "DEV_USERS",
-    "DRAGONS",
+    "MOD_USERS",
+    "SUDO_USERS",
     "SUPPORT_CHAT",
     "can_delete",
     "check_admin",
@@ -105,7 +106,7 @@ def check_admin(
 
 
 def _is_elevated(chat, user_id: int, member=None) -> bool:
-    return user_id in DRAGONS or user_id in DEV_USERS
+    return user_id in SUDO_USERS or user_id in DEV_USERS
 
 
 # These gate kinds share one check and differ only in the refusal the gate
@@ -137,7 +138,7 @@ async def get_chat_administrators(chat_id: int, client=None) -> dict:
 async def is_user_admin(chat, user_id: int, member=None) -> bool:
     if (
         getattr(chat, "type", None) in (ChatType.PRIVATE, ChatType.BOT)
-        or user_id in DRAGONS
+        or user_id in SUDO_USERS
         or user_id in DEV_USERS
         or user_id in (ChatID.SERVICE_CHAT, ChatID.ANONYMOUS_ADMIN)
     ):  # Telegram and Group Anonymous count as admins
@@ -173,7 +174,7 @@ async def can_delete(chat, bot_id: int) -> bool:
 async def is_user_ban_protected(chat, user_id: int, member=None) -> bool:
     if (
         getattr(chat, "type", None) in (ChatType.PRIVATE, ChatType.BOT)
-        or user_id in DRAGONS
+        or user_id in SUDO_USERS
         or user_id in DEV_USERS
         or user_id in (ChatID.SERVICE_CHAT, ChatID.ANONYMOUS_ADMIN)
     ):  # Telegram and Group Anonymous count as admins

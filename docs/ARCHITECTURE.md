@@ -56,15 +56,14 @@ shared httpx client, then closes the loop.
 
 ### Elevated users
 
-Ranks come from two places and are merged:
+Ranks are configured via environment variables (env-only):
 
-| Rank | Environment | `Mikobot/elevated_users.json` key | Capability |
-| --- | --- | --- | --- |
-| Owner | `OWNER_ID` | n/a | Full control, always added to dragons and devs |
-| Dragon | `DRAGONS`, `DEV_USERS` | `sudos` (the `devs` key is not read) | Admin level bot commands |
-| Demon | `DEMONS` | `supports` | Global ban capability |
-| Wolf | `WOLVES` | `whitelists` | Cannot be banned |
-| Tiger | `TIGERS` | `tigers` | Never bannable by the bot |
+| Rank | Environment variable | Capability |
+| --- | --- | --- |
+| Owner | OWNER_ID | Full control; always included in dev and sudo users |
+| Developer | DEV_USERS | Developer-restricted bot commands |
+| Sudo | SUDO_USERS | Sudo/admin-level bot commands (includes developers) |
+| Moderator | MOD_USERS | Staff rank for display/listing only (no command-gate bypass) |
 
 ## Kurigram MTProto client and events registry
 

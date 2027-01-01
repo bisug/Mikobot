@@ -78,7 +78,6 @@ name in that list, so dropping a new file into the directory is enough to regist
 | `users` | Users | `groups` |
 | `echo` | Echo | `echo`, `say`, `broadcast` (owner and dev users only) |
 | `captcha` | Captcha | `captcha`, `captchamode`, `captchabuttons`, `setcaptchatext`, `resetcaptchatext`, `captchakick`, `captchakicktime`, `captchamutetime`, `captcharules`, `resetcaptcha` |
-| `bot2bot` | Bot2Bot | `bot2bot`, `bot2botskipreview` |
 | `topics` | Topics | `newtopic`, `renametopic`, `closetopic`, `reopentopic`, `deletetopic`, `actiontopic`, `setactiontopic` (forums only) |
 | `whispers` | Whispers | Private whisper delivery over an inline query |
 
@@ -125,7 +124,6 @@ name in that list, so dropping a new file into the directory is enough to regist
 | `genshin` | Genshin | Genshin Impact characters, weapons, and artifact lookups |
 | `pokedex` | Pokedex | `pokedex`, backed by [PokeAPI](https://pokeapi.co/) |
 | `sports` | Sports | `cricket`, `football`, backed by [TheSportsDB](https://www.thesportsdb.com/) |
-| `disasters` | Devs | `addsudo`, `addtiger`, runtime elevation helpers |
 
 ## Disabled or feature flagged
 

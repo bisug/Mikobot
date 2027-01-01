@@ -28,9 +28,9 @@ import Database.sql.feds_sql as sql
 from Database.sql import toggle_sql
 from Database.sql.userinfo_sql import get_user_info
 from Mikobot import (
-    DRAGONS,
     EVENT_LOGS,
     OWNER_ID,
+    SUDO_USERS,
     SUPPORT_CHAT,
     chat_data,
 )
@@ -290,7 +290,7 @@ async def join_fed(client, message: Message):
         toggle_sql.is_toggle_on, chat.id, toggle_sql.QUIET_FED
     )
 
-    if user.id not in DRAGONS:
+    if user.id not in SUDO_USERS:
         try:
             member = await client.get_chat_member(chat.id, user.id)
             is_owner = member.status == ChatMemberStatus.OWNER
@@ -363,7 +363,7 @@ async def leave_fed(client, message: Message):
         getuser = member.status
     except RPCError:
         getuser = None
-    if getuser == ChatMemberStatus.OWNER or user.id in DRAGONS:
+    if getuser == ChatMemberStatus.OWNER or user.id in SUDO_USERS:
         if sql.chat_leave_fed(chat.id) is True:
             get_fedlog = await sql.get_fed_log(fed_id)
             if not quiet and get_fedlog:
@@ -409,7 +409,7 @@ async def user_join_fed(client, message: Message):
 
     fed_id = sql.get_fed_id(chat.id)
 
-    if is_user_fed_owner(fed_id, user.id) or user.id in DRAGONS:
+    if is_user_fed_owner(fed_id, user.id) or user.id in SUDO_USERS:
         user_id = await extract_user(msg, args)
         if not user_id:
             user_id = msg.from_user.id
@@ -773,8 +773,8 @@ async def fed_ban(client, message: Message):
         await message.reply_text("Users at the God level cannot be fed-banned.")
         return
 
-    if int(user_id) in DRAGONS:
-        await message.reply_text("Dragons cannot be fed-banned.")
+    if int(user_id) in SUDO_USERS:
+        await message.reply_text("Sudo users cannot be fed-banned.")
         return
 
     if user_id in (ChatID.SERVICE_CHAT, ChatID.ANONYMOUS_ADMIN):
@@ -1407,10 +1407,10 @@ async def fed_ban_list(client, message: Message):
                     )
                     return
                 else:
-                    if user.id not in DRAGONS:
+                    if user.id not in SUDO_USERS:
                         put_chat(chat.id, new_jam, chat_data)
             else:
-                if user.id not in DRAGONS:
+                if user.id not in SUDO_USERS:
                     put_chat(chat.id, new_jam, chat_data)
             backups = ""
             for users in getfban:
@@ -1454,10 +1454,10 @@ async def fed_ban_list(client, message: Message):
                     )
                     return
                 else:
-                    if user.id not in DRAGONS:
+                    if user.id not in SUDO_USERS:
                         put_chat(chat.id, new_jam, chat_data)
             else:
-                if user.id not in DRAGONS:
+                if user.id not in SUDO_USERS:
                     put_chat(chat.id, new_jam, chat_data)
             backups = (
                 "id,reason\n" if mini else "id,firstname,lastname,username,reason\n"
@@ -1532,10 +1532,10 @@ async def fed_ban_list(client, message: Message):
                 )
                 return
             else:
-                if user.id not in DRAGONS:
+                if user.id not in SUDO_USERS:
                     put_chat(chat.id, new_jam, chat_data)
         else:
-            if user.id not in DRAGONS:
+            if user.id not in SUDO_USERS:
                 put_chat(chat.id, new_jam, chat_data)
         cleanr = re.compile("<.*?>")
         cleantext = re.sub(cleanr, "", text)
@@ -1695,10 +1695,10 @@ async def fed_import_bans(client, message: Message):
                 )
                 return
             else:
-                if user.id not in DRAGONS:
+                if user.id not in SUDO_USERS:
                     put_chat(chat.id, new_jam, chat_data)
         else:
-            if user.id not in DRAGONS:
+            if user.id not in SUDO_USERS:
                 put_chat(chat.id, new_jam, chat_data)
         success = 0
         failed = 0
@@ -1754,7 +1754,7 @@ async def fed_import_bans(client, message: Message):
                 if str(import_userid) == str(OWNER_ID):
                     failed += 1
                     continue
-                if int(import_userid) in DRAGONS:
+                if int(import_userid) in SUDO_USERS:
                     failed += 1
                     continue
                 multi_fed_id.append(fed_id)
@@ -1834,7 +1834,7 @@ async def fed_import_bans(client, message: Message):
                 if str(import_userid) == str(OWNER_ID):
                     failed += 1
                     continue
-                if int(import_userid) in DRAGONS:
+                if int(import_userid) in SUDO_USERS:
                     failed += 1
                     continue
 

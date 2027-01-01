@@ -8,7 +8,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 from pyrogram import filters
 from pyrogram.enums import ParseMode
 
-from Mikobot import DEMONS, DEV_USERS, DRAGONS, OWNER_ID, TIGERS, WOLVES, app
+from Mikobot import DEV_USERS, MOD_USERS, OWNER_ID, SUDO_USERS, app
 from Mikobot.logger import LOGGER
 
 
@@ -149,39 +149,10 @@ async def userinfo_command(client, message):
                 caption += "\n\nRole: **Owner**.\n"
             elif user.id in DEV_USERS:
                 caption += "\n\nRole: **Developer**.\n"
-            elif user.id in DRAGONS:
+            elif user.id in SUDO_USERS:
                 caption += "\n\nRole: **Sudo**.\n"
-            elif user.id in DEMONS:
-                caption += "\n\nRole: **Demon**.\n"
-            elif user.id in TIGERS:
-                caption += "\n\nRole: **Tiger**.\n"
-            elif user.id in WOLVES:
-                caption += "\n\nRole: **Wolf**.\n"
-
-            if (
-                user.id == OWNER_ID
-                or user.id in DEV_USERS
-                or user.id in DRAGONS
-                or user.id in DEMONS
-                or user.id in TIGERS
-                or user.id in WOLVES
-            ):
-                caption += "\n\nRank: "
-
-                if user.id == OWNER_ID:
-                    caption += "**Creator**"
-                elif user.id in DEV_USERS:
-                    caption += "**Developer**"
-                elif user.id in DRAGONS:
-                    caption += "**Dragon**"
-                elif user.id in DEMONS:
-                    caption += "**Demon**"
-                elif user.id in TIGERS:
-                    caption += "**Tiger**"
-                elif user.id in WOLVES:
-                    caption += "**Wolf**"
-
-                caption += "\n"
+            elif user.id in MOD_USERS:
+                caption += "\n\nRole: **Moderator**.\n"
 
             await message.reply_photo(
                 photo=image_path, caption=caption, parse_mode=ParseMode.MARKDOWN

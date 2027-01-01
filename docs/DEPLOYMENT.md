@@ -101,7 +101,7 @@ Render asks for every variable marked `sync: false`. Paste the values you gather
 ```text
 API_ID, API_HASH, TOKEN, OWNER_ID,
 SUPPORT_CHAT, SUPPORT_ID, EVENT_LOGS, MESSAGE_DUMP,
-DEV_USERS, DRAGONS, DEMONS, WOLVES, TIGERS, BL_CHATS (optional, space separated IDs)
+DEV_USERS, SUDO_USERS, MOD_USERS, BL_CHATS (optional, space separated IDs)
 ```
 
 Leave the optional ones empty. `DATABASE_URL` is wired automatically from the Postgres instance, so

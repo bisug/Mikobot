@@ -44,9 +44,9 @@ from Mikobot import (
     ALLOW_CHATS,
     BOT_USERNAME,
     DEV_USERS,
-    DRAGONS,
     EVENT_LOGS,
     OWNER_ID,
+    SUDO_USERS,
     SUPPORT_STAFF,
     app,
 )
@@ -450,12 +450,14 @@ async def new_member(client, message: Message):
                 )
                 continue
 
-            elif new_mem.id in DRAGONS:
+            elif new_mem.id in SUDO_USERS:
                 await message.reply_text(
                     "A sudo user joined.",
                 )
-                welcome_log = "{}\n#USER_JOINED\nBot sudo just joined the group".format(
-                    html.escape(chat.title)
+                welcome_log = (
+                    "{}\n#USER_JOINED\nBot sudo user just joined the group".format(
+                        html.escape(chat.title)
+                    )
                 )
                 continue
 

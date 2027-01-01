@@ -477,7 +477,6 @@ def create_all_tables() -> None:
             approve_sql,
             blacklist_sql,
             blsticker_sql,
-            bot2bot_sql,
             captcha_sql,
             connection_sql,
             cust_filters_sql,

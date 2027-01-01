@@ -18,7 +18,7 @@ from pyrogram.types import (
 
 import Database.sql.notes_sql as sql
 import Database.sql.toggle_sql as toggle_sql
-from Mikobot import DRAGONS, SUPPORT_CHAT
+from Mikobot import SUDO_USERS, SUPPORT_CHAT
 from Mikobot import app as client
 from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
@@ -391,7 +391,7 @@ async def clearall(client, message: Message):
     chat = message.chat
     user = message.from_user
     member = await client.get_chat_member(chat.id, user.id)
-    if member.status != ChatMemberStatus.OWNER and user.id not in DRAGONS:
+    if member.status != ChatMemberStatus.OWNER and user.id not in SUDO_USERS:
         await message.reply_text(
             "Only the chat owner can clear all notes.",
         )
@@ -427,7 +427,7 @@ async def clearall_btn(client, query: CallbackQuery):
     message = query.message
     member = await client.get_chat_member(chat.id, query.from_user.id)
     if query.data == "notes_rmall":
-        if member.status == ChatMemberStatus.OWNER or query.from_user.id in DRAGONS:
+        if member.status == ChatMemberStatus.OWNER or query.from_user.id in SUDO_USERS:
             note_list = sql.get_all_chat_notes(chat.id)
             try:
                 for notename in note_list:
@@ -444,7 +444,7 @@ async def clearall_btn(client, query: CallbackQuery):
         if member.status == ChatMemberStatus.MEMBER:
             await query.answer("You need to be an admin to do this.")
     elif query.data == "notes_cancel":
-        if member.status == ChatMemberStatus.OWNER or query.from_user.id in DRAGONS:
+        if member.status == ChatMemberStatus.OWNER or query.from_user.id in SUDO_USERS:
             await message.edit_text("Note deletion cancelled.")
             await query.answer()
             return

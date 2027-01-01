@@ -394,54 +394,6 @@ def test_sports_helpers():
     assert "Test League" in text
 
 
-def test_disasters_elevated_user_ops(monkeypatch, tmp_path):
-    import json
-
-    import Mikobot
-    import Mikobot.plugins.disasters as disasters
-
-    path = tmp_path / "elevated_users.json"
-    path.write_text(
-        json.dumps(
-            {
-                "devs": [1],
-                "sudos": [2],
-                "supports": [3],
-                "tigers": [4],
-                "whitelists": [5],
-            }
-        ),
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(disasters, "ELEVATED_USERS_FILE", str(path))
-    monkeypatch.setattr(Mikobot, "DEV_USERS", [1])
-    monkeypatch.setattr(Mikobot, "DRAGONS", [])
-    monkeypatch.setattr(Mikobot, "DEMONS", [])
-    monkeypatch.setattr(Mikobot, "WOLVES", [])
-    monkeypatch.setattr(Mikobot, "TIGERS", [])
-    monkeypatch.setattr(Mikobot, "SUPPORT_STAFF", [])
-    monkeypatch.setattr(Mikobot, "CONFIG_SUDOS", set())
-    monkeypatch.setattr(Mikobot, "CONFIG_DEMONS", set())
-    monkeypatch.setattr(Mikobot, "CONFIG_WOLVES", set())
-    monkeypatch.setattr(Mikobot, "CONFIG_TIGERS", set())
-    monkeypatch.setattr(Mikobot, "OWNER_ID", 1)
-
-    data = {
-        "devs": [1],
-        "sudos": [2],
-        "supports": [3],
-        "tigers": [4],
-        "whitelists": [5],
-    }
-    disasters.update_elevated_users(data)
-    disasters.apply_elevated_users(data)
-    assert 2 in Mikobot.DRAGONS
-    assert 3 in Mikobot.DEMONS
-    assert 5 in Mikobot.WOLVES
-    assert 4 in Mikobot.TIGERS
-    assert json.loads(path.read_text(encoding="utf-8")) == data
-
-
 def test_speedtest_plugin_exports(monkeypatch):
     import Mikobot
     from Mikobot.plugins import speedtest
