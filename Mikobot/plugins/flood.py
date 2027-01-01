@@ -77,24 +77,34 @@ async def check_flood(client, message: Message):
         elif getmode == 4:
             bantime = await extract_time(msg, getvalue)
             if not bantime:
-                return ""
-            until_dt = datetime.fromtimestamp(bantime, timezone.utc)
-            await client.ban_chat_member(chat.id, user.id, until_date=until_dt)
-            execstrings = "BANNED for {}".format(getvalue)
-            tag = "TBAN"
+                await client.ban_chat_member(chat.id, user.id)
+                execstrings = "BANNED"
+                tag = "BANNED"
+            else:
+                until_dt = datetime.fromtimestamp(bantime, timezone.utc)
+                await client.ban_chat_member(chat.id, user.id, until_date=until_dt)
+                execstrings = "BANNED for {}".format(getvalue)
+                tag = "TBAN"
         elif getmode == 5:
             mutetime = await extract_time(msg, getvalue)
             if not mutetime:
-                return ""
-            until_dt = datetime.fromtimestamp(mutetime, timezone.utc)
-            await client.restrict_chat_member(
-                chat.id,
-                user.id,
-                until_date=until_dt,
-                permissions=ChatPermissions(can_send_messages=False),
-            )
-            execstrings = "MUTED for {}".format(getvalue)
-            tag = "TMUTE"
+                await client.restrict_chat_member(
+                    chat.id,
+                    user.id,
+                    permissions=ChatPermissions(can_send_messages=False),
+                )
+                execstrings = "MUTED"
+                tag = "MUTED"
+            else:
+                until_dt = datetime.fromtimestamp(mutetime, timezone.utc)
+                await client.restrict_chat_member(
+                    chat.id,
+                    user.id,
+                    until_date=until_dt,
+                    permissions=ChatPermissions(can_send_messages=False),
+                )
+                execstrings = "MUTED for {}".format(getvalue)
+                tag = "TMUTE"
         else:
             execstrings = "MUTED"
             tag = "MUTED"
@@ -106,6 +116,9 @@ async def check_flood(client, message: Message):
                     await client.delete_messages(chat.id, message_id)
                 except RPCError:
                     continue
+
+        sql.update_flood(chat.id, None)
+        sql.clear_flood_state(chat.id, user.id)
 
         await send_message(
             message,
