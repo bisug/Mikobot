@@ -296,7 +296,7 @@ Mikobot/
 | Group | Modules |
 | --- | --- |
 | Moderation | `admin`, `antiraid`, `ban`, `blacklist`, `blacklist_stickers`, `feds`, `flood`, `gban`, `locks`, `mute`, `purge`, `unbanall`, `warns`, `zombies` |
-| Chat control | `approve`, `bot2bot`, `botadmins`, `captcha`, `chatadmin`, `connection`, `cust_filters`, `disable`, `fsub`, `nekomode`, `rules`, `settings_export`, `topics` |
+| Chat control | `approve`, `botadmins`, `captcha`, `chatadmin`, `connection`, `cust_filters`, `disable`, `fsub`, `nekomode`, `rules`, `settings_export`, `topics` |
 | Welcome and identity | `afk`, `newuserinfo`, `notes`, `users`, `welcome`, `whispers` |
 | Fun and media | `cosplay`, `couple`, `echo`, `extra`, `fun`, `hyperlink`, `imagegen`, `sangmata`, `stickers`, `telegraph` |
 | Information | `alive`, `info`, `karma`, `log_channel`, `ping`, `speedtest` |

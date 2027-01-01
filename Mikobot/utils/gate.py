@@ -11,7 +11,7 @@ list order matches the source order.
 import asyncio
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 
-from pyrogram.enums import ChatAction, ChatMemberStatus, ChatType
+from pyrogram.enums import ChatAction, ChatType
 from pyrogram.errors import RPCError
 
 from Mikobot.logger import LOGGER
@@ -235,77 +235,18 @@ async def enforce(client, event, handler) -> bool:
 
 
 async def _bot_sender_allowed(client, event) -> bool:
-    """Whether a bot sender may run commands in this chat.
-
-    Off by default. In "admin" mode the sending bot must itself be an admin,
-    since that is the whole point of the mode. An explicit per-bot allow
-    overrides the mode so a trusted automation bot can be permitted without
-    opening the chat to every bot.
-    """
-    chat, user = _event_parts(event)
-    if user is None or not getattr(user, "is_bot", False):
-        return True
-    # The bot's own messages need no gate, but be explicit.
-    if chat is not None and user.id == client.me.id:
-        return True
-
-    from Database.sql import bot2bot_sql
-
-    chat_id = _chat_id(event)
-    if chat_id is None:
-        return True
-    try:
-        mode, _skip, allowed = await asyncio.to_thread(bot2bot_sql.get_setting, chat_id)
-    except Exception:
-        # Fail closed: if the setting cannot be read, a bot gets no access.
-        LOGGER.exception("Could not read the bot2bot setting for %s", chat_id)
-        return False
-
-    if str(user.id) in allowed:
-        return True
-    if mode == bot2bot_sql.MODE_OFF:
-        return False
-    if mode == bot2bot_sql.MODE_ALL:
-        return True
-    if chat is None or getattr(chat, "type", None) == ChatType.PRIVATE:
-        return False
-    try:
-        member = await client.get_chat_member(chat.id, user.id)
-    except RPCError, ValueError:
-        return False
-    return member.status in (
-        ChatMemberStatus.OWNER,
-        ChatMemberStatus.ADMINISTRATOR,
-    )
-
-
-async def _bot_command_reviewed(client, event) -> bool:
-    """Whether a bot's command may run now.
-
-    Only commands that change configuration are held for a human; anything
-    else a bot sends is inert enough to run, since the mode check above has
-    already decided the bot is allowed to act at all.
-    """
+    """Bot-to-bot command handling is disabled."""
     _chat, user = _event_parts(event)
     if user is None or not getattr(user, "is_bot", False):
         return True
-    if getattr(event, "text", None) is None:
-        # Non-text updates from a bot (joins, reactions) carry no command.
-        return True
-    if _chat_id(event) == client.me.id:
-        return True
+    me = getattr(client, "me", None)
+    return bool(me is not None and user.id == me.id)
 
-    from Mikobot.plugins import bot2bot
 
-    # A replay of an approved command passes straight through, once.
-    message_id = getattr(event, "id", None) or getattr(event, "message_id", None)
-    if message_id is not None:
-        key = f"{_chat_id(event)}:{message_id}"
-        if key in bot2bot.APPROVED_ONCE:
-            bot2bot.APPROVED_ONCE.discard(key)
-            return True
-
-    return await bot2bot.request_review(user, _event_parts(event)[0], event)
+async def _bot_command_reviewed(client, event) -> bool:
+    """Bot-to-bot command handling is disabled."""
+    _chat, user = _event_parts(event)
+    return bool(user is None or not getattr(user, "is_bot", False))
 
 
 async def _connected_chat(client, event):

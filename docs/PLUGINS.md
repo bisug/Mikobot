@@ -78,7 +78,6 @@ name in that list, so dropping a new file into the directory is enough to regist
 | `users` | Users | `groups` |
 | `echo` | Echo | `echo`, `say`, `broadcast` (owner and dev users only) |
 | `captcha` | Captcha | `captcha`, `captchamode`, `captchabuttons`, `setcaptchatext`, `resetcaptchatext`, `captchakick`, `captchakicktime`, `captchamutetime`, `captcharules`, `resetcaptcha` |
-| `bot2bot` | Bot2Bot | `bot2bot`, `bot2botskipreview` |
 | `topics` | Topics | `newtopic`, `renametopic`, `closetopic`, `reopentopic`, `deletetopic`, `actiontopic`, `setactiontopic` (forums only) |
 | `whispers` | Whispers | Private whisper delivery over an inline query |
 

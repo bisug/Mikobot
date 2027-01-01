@@ -157,7 +157,6 @@ guard runs on the calling thread because a session belongs to the thread that cr
 | `Database/sql/approve_sql.py` | `approval` |
 | `Database/sql/blacklist_sql.py` | `blacklist`, `blacklist_settings` |
 | `Database/sql/blsticker_sql.py` | `blacklist_stickers`, `blsticker_settings` |
-| `Database/sql/bot2bot_sql.py` | `bot_to_bot` |
 | `Database/sql/captcha_sql.py` | `captcha_settings`, `captcha_solved` |
 | `Database/sql/connection_sql.py` | `access_connection`, `connection`, `connection_history` |
 | `Database/sql/cust_filters_sql.py` | `cust_filter_urls`, `cust_filters` |
@@ -493,12 +492,6 @@ erDiagram
         TEXT chat_id PK
         VARCHAR feature PK "varchar(16)"
         BOOLEAN enabled
-    }
-    bot_to_bot {
-        TEXT chat_id PK
-        VARCHAR allowed
-        VARCHAR mode "varchar(16)"
-        BOOLEAN skip_review
     }
 ```
 

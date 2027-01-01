@@ -454,8 +454,10 @@ async def new_member(client, message: Message):
                 await message.reply_text(
                     "A sudo user joined.",
                 )
-                welcome_log = "{}\n#USER_JOINED\nBot sudo user just joined the group".format(
-                    html.escape(chat.title)
+                welcome_log = (
+                    "{}\n#USER_JOINED\nBot sudo user just joined the group".format(
+                        html.escape(chat.title)
+                    )
                 )
                 continue
 
