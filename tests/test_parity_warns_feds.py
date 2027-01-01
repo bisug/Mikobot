@@ -462,3 +462,90 @@ async def test_smute_deletes_reply_and_command(monkeypatch):
     message.reply_to_message.delete.assert_awaited_once()
     message.delete.assert_awaited_once()
     client.send_message.assert_not_awaited()
+
+
+async def test_fban_works_in_pm_for_owned_fed(fed_sql, monkeypatch):
+    fed_sql.get_user_owner_fed_full.return_value = [{"fed_id": "f1"}]
+    fed_sql.user_feds_report.return_value = False
+    fed_sql.get_fed_reason.return_value = False
+    fed_sql.get_fban_user.return_value = (False, None, None)
+    fed_sql.fban_user.return_value = True
+    fed_sql.all_fed_chats.return_value = []
+    fed_sql.get_subscriber.return_value = []
+    fed_sql.get_fed_log = AsyncMock(return_value=False)
+    monkeypatch.setattr(feds, "is_user_fed_admin", lambda _fed, uid: int(uid) == 7)
+    monkeypatch.setattr(feds, "is_user_fed_owner", lambda *a: False)
+    monkeypatch.setattr(
+        feds, "extract_unt_fedban", AsyncMock(return_value=(42, "spam"))
+    )
+    monkeypatch.setattr(
+        feds, "get_user_info", lambda *_: {"name": "Target", "username": "target"}
+    )
+    client = AsyncMock()
+    client.me.id = 999
+    message = _message(["fban", "42", "spam"], chat=_chat(ChatType.PRIVATE))
+
+    await feds.fed_ban(client, message)
+
+    fed_sql.fban_user.assert_called_once()
+    assert "New FedBan" in client.send_message.await_args.args[1]
+
+
+async def test_unfban_works_in_pm_for_owned_fed(fed_sql, monkeypatch):
+    fed_sql.get_user_owner_fed_full.return_value = [{"fed_id": "f1"}]
+    fed_sql.user_feds_report.return_value = False
+    fed_sql.get_fban_user.return_value = (True, "spam", 0)
+    fed_sql.un_fban_user.return_value = True
+    fed_sql.all_fed_chats.return_value = []
+    fed_sql.get_subscriber.return_value = []
+    fed_sql.get_fed_log = AsyncMock(return_value=False)
+    monkeypatch.setattr(feds, "is_user_fed_admin", lambda *a: True)
+    monkeypatch.setattr(feds, "extract_user_fban", AsyncMock(return_value=42))
+    monkeypatch.setattr(
+        feds, "get_user_info", lambda *_: {"name": "Target", "username": "target"}
+    )
+    client = AsyncMock()
+    message = _message(["unfban", "42"], chat=_chat(ChatType.PRIVATE))
+
+    await feds.unfban(client, message)
+
+    fed_sql.un_fban_user.assert_called_once()
+    assert "Un-FedBan" in client.send_message.await_args.args[1]
+
+
+async def test_fedstat_reply_with_fedid_uses_replied_user(fed_sql):
+    fed_sql.get_user_fban.return_value = ("Target", "spam", 0)
+    message = _message(["fedstat", "f1"])
+    message.reply_to_message = MagicMock()
+    message.reply_to_message.from_user = _user(42, "Target")
+    message.from_user = _user(7, "Admin")
+
+    await feds.fed_stat_user(None, message)
+
+    fed_sql.get_user_fban.assert_called_once_with("f1", "42")
+
+
+async def test_fedstat_user_and_fedid_args(fed_sql, monkeypatch):
+    fed_sql.get_user_fban.return_value = ("Target", "spam", 0)
+    monkeypatch.setattr(feds, "extract_user", AsyncMock(return_value=42))
+    message = _message(["fedstat", "@target", "f1"])
+
+    await feds.fed_stat_user(None, message)
+
+    fed_sql.get_user_fban.assert_called_once_with("f1", "42")
+
+
+async def test_joinfed_without_args_prompts(fed_sql, monkeypatch):
+    monkeypatch.setattr(feds, "toggle_sql", MagicMock(is_toggle_on=lambda *a: False))
+    monkeypatch.setattr(feds, "SUDO_USERS", ())
+    client = AsyncMock()
+    member = MagicMock()
+    member.status = ChatMemberStatus.OWNER
+    client.get_chat_member.return_value = member
+    fed_sql.get_fed_id.return_value = False
+    message = _message(["joinfed"], chat=_chat(ChatType.SUPERGROUP))
+
+    await feds.join_fed(client, message)
+
+    message.reply_text.assert_awaited_once()
+    assert "federation id" in message.reply_text.await_args.args[0].lower()
