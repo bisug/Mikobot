@@ -346,42 +346,48 @@ async def connected(client_obj, message: Message, chat, user_id, need_admin=True
         return False
 
     connection = await asyncio.to_thread(sql.get_connected_chat, user_id)
-    if connection:
-        conn_id = connection.chat_id
-        getstatusadmin = await client_obj.get_chat_member(
-            conn_id,
-            user.id,
-        )
-        isadmin = getstatusadmin.status in (
-            ChatMemberStatus.ADMINISTRATOR,
-            ChatMemberStatus.OWNER,
-        )
-        ismember = getstatusadmin.status == ChatMemberStatus.MEMBER
-        isallow = await asyncio.to_thread(sql.allow_connect_to_chat, conn_id)
+    if not connection:
+        return False
 
-        if (
-            (isadmin)
-            or (isallow and ismember)
-            or (user.id in SUDO_USERS)
-            or (user.id in DEV_USERS)
-        ):
-            if need_admin is True:
-                if isadmin or user_id in SUDO_USERS or user.id in DEV_USERS:
-                    return conn_id
-                else:
-                    await send_message(
-                        message,
-                        "You must be an admin in the connected group.",
-                    )
-            else:
+    conn_id = connection.chat_id
+    try:
+        getstatusadmin = await client_obj.get_chat_member(conn_id, user.id)
+    except RPCError:
+        await send_message(
+            message,
+            "I couldn't verify your access to the connected chat.\nI've disconnected you.",
+        )
+        await asyncio.to_thread(sql.disconnect, user_id)
+        return False
+
+    isadmin = getstatusadmin.status in (
+        ChatMemberStatus.ADMINISTRATOR,
+        ChatMemberStatus.OWNER,
+    )
+    ismember = getstatusadmin.status == ChatMemberStatus.MEMBER
+    isallow = await asyncio.to_thread(sql.allow_connect_to_chat, conn_id)
+
+    if (
+        (isadmin)
+        or (isallow and ismember)
+        or (user.id in SUDO_USERS)
+        or (user.id in DEV_USERS)
+    ):
+        if need_admin is True:
+            if isadmin or user_id in SUDO_USERS or user.id in DEV_USERS:
                 return conn_id
-        else:
             await send_message(
                 message,
-                "The group changed the connection rights or you are no longer an admin.\nI've disconnected you.",
+                "You must be an admin in the connected group.",
             )
-            await asyncio.to_thread(sql.disconnect, user_id)
-        return False
+            return False
+        return conn_id
+
+    await send_message(
+        message,
+        "The group changed the connection rights or you are no longer an admin.\nI've disconnected you.",
+    )
+    await asyncio.to_thread(sql.disconnect, user_id)
     return False
 
 
@@ -421,7 +427,16 @@ async def connect_button(client, query: CallbackQuery):
 
     if connect_match := re.match(r"connect\((.+?)\)", query.data):
         target_chat = int(connect_match.group(1))
-        getstatusadmin = await client.get_chat_member(target_chat, query.from_user.id)
+        try:
+            getstatusadmin = await client.get_chat_member(
+                target_chat, query.from_user.id
+            )
+        except RPCError:
+            await query.answer(
+                "I couldn't verify your access to that chat.",
+                show_alert=True,
+            )
+            return
         isadmin = getstatusadmin.status in (
             ChatMemberStatus.ADMINISTRATOR,
             ChatMemberStatus.OWNER,
@@ -438,7 +453,14 @@ async def connect_button(client, query: CallbackQuery):
                 conn = await connected(
                     client, query.message, chat, user.id, need_admin=False
                 )
-                conn_chat = await client.get_chat(conn)
+                if not conn:
+                    await query.answer("Connection failed.", show_alert=True)
+                    return
+                try:
+                    conn_chat = await client.get_chat(conn)
+                except RPCError:
+                    await query.answer("Connection failed.", show_alert=True)
+                    return
                 chat_name = conn_chat.title
                 await query.message.edit_text(
                     "Successfully connected to *{}*. Use `/helpconnect` to check available commands.".format(
