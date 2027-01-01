@@ -2645,27 +2645,33 @@ async def _enforce_fban(client, chat, user, *, notify: bool = True):
 
 @app.on_chat_member_updated(filters.group)
 async def fed_enforce_on_member_update(client, member: ChatMemberUpdated):
-    if not member.new_chat_member or member.new_chat_member.status in {
-        ChatMemberStatus.BANNED,
-        ChatMemberStatus.LEFT,
-        ChatMemberStatus.RESTRICTED,
-        "banned",
-        "left",
-        "restricted",
-    }:
-        return
-    user = member.new_chat_member.user
-    if not user:
-        return
-    await _enforce_fban(client, member.chat, user)
+    try:
+        if not member.new_chat_member or member.new_chat_member.status in {
+            ChatMemberStatus.BANNED,
+            ChatMemberStatus.LEFT,
+            ChatMemberStatus.RESTRICTED,
+            "banned",
+            "left",
+            "restricted",
+        }:
+            return
+        user = member.new_chat_member.user
+        if not user:
+            return
+        await _enforce_fban(client, member.chat, user)
+    except Exception:
+        LOGGER.exception("fed enforcement (member update) failed")
 
 
 @on_message(filters.group & filters.incoming, chained=True)
 async def fed_enforce_on_message(client, message: Message):
-    user = message.from_user
-    if not user:
-        return
-    await _enforce_fban(client, message.chat, user)
+    try:
+        user = message.from_user
+        if not user:
+            return
+        await _enforce_fban(client, message.chat, user)
+    except Exception:
+        LOGGER.exception("fed enforcement (message) failed")
 
 
 # There's no handler for this yet, but updating for v12 in case it's used
@@ -2682,24 +2688,24 @@ def __stats__():
 
 def __user_info__(user_id, chat_id):
     fed_id = sql.get_fed_id(chat_id)
-    if fed_id:
-        fban, fbanreason, fbantime = sql.get_fban_user(fed_id, user_id)
-        info = sql.get_fed_info(fed_id)
-        infoname = info["fname"]
+    if not fed_id:
+        return ""
+    info = sql.get_fed_info(fed_id)
+    if not info:
+        return ""
+    fban, fbanreason, _fbantime = sql.get_fban_user(fed_id, user_id)
+    infoname = info.get("fname", fed_id)
 
-        if int(info["owner"]) == user_id:
-            text = "Federation owner of: <b>{}</b>.".format(infoname)
-        elif is_user_fed_admin(fed_id, user_id):
-            text = "Federation admin of: <b>{}</b>.".format(infoname)
-
-        elif fban:
-            text = "Federation banned: <b>Yes</b>"
-            text += "\n<b>Reason:</b> {}".format(fbanreason)
-        else:
-            text = "Federation banned: <b>No</b>"
-    else:
-        text = ""
-    return text
+    if str(info.get("owner")) == str(user_id):
+        return "Federation owner of: <b>{}</b>.".format(html.escape(str(infoname)))
+    if is_user_fed_admin(fed_id, user_id):
+        return "Federation admin of: <b>{}</b>.".format(html.escape(str(infoname)))
+    if fban:
+        text = "Federation banned: <b>Yes</b>"
+        if fbanreason:
+            text += "\n<b>Reason:</b> {}".format(html.escape(str(fbanreason)))
+        return text
+    return "Federation banned: <b>No</b>"
 
 
 def put_chat(chat_id, value, chat_data):
