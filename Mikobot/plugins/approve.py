@@ -16,7 +16,7 @@ from Mikobot import SUDO_USERS
 from Mikobot.events import on_callback, on_message
 from Mikobot.plugins.disable import disableable
 from Mikobot.plugins.helper_funcs.chat_status import check_admin
-from Mikobot.plugins.helper_funcs.extraction import extract_user
+from Mikobot.plugins.helper_funcs.extraction import extract_user, extract_user_and_text
 from Mikobot.plugins.log_channel import loggable
 from Mikobot.utils.parser import escape_markdown, mention_html
 
@@ -31,7 +31,7 @@ async def approve(client, message: Message):
     chat = message.chat
     args = message.command[1:] if len(message.command) > 1 else []
     user = message.from_user
-    user_id = await extract_user(message, args)
+    user_id, reason = await extract_user_and_text(message, args)
     if not user_id:
         await message.reply_text(
             "Specify a user.",
@@ -52,17 +52,22 @@ async def approve(client, message: Message):
             parse_mode=ParseMode.MARKDOWN,
         )
         return ""
-    sql.approve(message.chat.id, user_id)
-    await message.reply_text(
-        f"[{escape_markdown(member.user.first_name)}](tg://user?id={member.user.id}) has been approved in {escape_markdown(chat_title)}! They will now be ignored by automated admin actions like locks, blocklists, and antiflood.",
-        parse_mode=ParseMode.MARKDOWN,
+    sql.approve(message.chat.id, user_id, reason)
+    text = (
+        f"[{escape_markdown(member.user.first_name)}](tg://user?id={member.user.id}) has been approved in {escape_markdown(chat_title)}!"
+        " They will now be ignored by automated admin actions like locks, blocklists, and antiflood."
     )
+    if reason:
+        text += f"\n\nReason: {reason}"
+    await message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
     log_message = (
         f"<b>{html.escape(chat.title)}:</b>\n"
         f"#APPROVED\n"
         f"<b>Admin:</b> {mention_html(user.id, user.first_name)}\n"
         f"<b>User:</b> {mention_html(member.user.id, member.user.first_name)}"
     )
+    if reason:
+        log_message += f"\n<b>Reason:</b> {html.escape(reason)}"
 
     return log_message
 
@@ -147,10 +152,15 @@ async def approval(client, message: Message):
         )
         return ""
     member = await client.get_chat_member(chat.id, int(user_id))
-    if sql.is_approved(message.chat.id, user_id):
-        await message.reply_text(
-            f"{html.escape(member.user.first_name)} is an approved user. Locks, antiflood, and blocklists do not apply to them.",
+    row = await asyncio.to_thread(sql.get_approval, message.chat.id, user_id)
+    if row:
+        text = (
+            f"{html.escape(member.user.first_name)} is an approved user. "
+            "Locks, antiflood, and blocklists do not apply to them."
         )
+        if getattr(row, "reason", None):
+            text += f"\n\nReason: {html.escape(row.reason)}"
+        await message.reply_text(text)
     else:
         await message.reply_text(
             f"{html.escape(member.user.first_name)} is not an approved user. They are affected by normal commands.",

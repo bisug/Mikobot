@@ -26,23 +26,38 @@ import threading
 from time import monotonic
 
 from cachetools import TTLCache
-from sqlalchemy import BigInteger, Column, String, select
+from sqlalchemy import BigInteger, Column, String, UnicodeText, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from Database.sql import BASE, SESSION, unit_of_work_guard
+from Database.sql import (
+    BASE,
+    SESSION,
+    ensure_columns,
+    run_migration,
+    unit_of_work_guard,
+)
 
 
 class Approvals(BASE):
     __tablename__ = "approval"
     chat_id = Column(String, primary_key=True)
     user_id = Column(BigInteger, primary_key=True)
+    reason = Column(UnicodeText, default="")
 
-    def __init__(self, chat_id, user_id):
+    def __init__(self, chat_id, user_id, reason=""):
         self.chat_id = str(chat_id)
         self.user_id = user_id
+        self.reason = reason or ""
 
     def __repr__(self):
         return f"<ᴀᴘᴘʀᴏᴠᴇ {self.user_id}>"
+
+
+def _ensure_columns() -> None:
+    ensure_columns("approval", Approvals)
+
+
+run_migration(_ensure_columns)
 
 
 APPROVE_INSERTION_LOCK = threading.RLock()
@@ -65,16 +80,21 @@ def _remember_approved(key, approved: bool = True) -> None:
         APPROVED[key] = approved
 
 
-APPROVE_INSERT = pg_insert(Approvals.__table__).on_conflict_do_nothing()
+APPROVE_INSERT = pg_insert(Approvals.__table__)
 
 
 @unit_of_work_guard
-def approve(chat_id, user_id):
+def approve(chat_id, user_id, reason=""):
     key = _approval_key(chat_id, user_id)
     with APPROVE_INSERTION_LOCK:
-        # One statement, and a second approve is a no-op instead of an
-        # IntegrityError on the composite primary key.
-        SESSION.execute(APPROVE_INSERT.values(chat_id=key[0], user_id=key[1]))
+        stmt = APPROVE_INSERT.values(
+            chat_id=key[0], user_id=key[1], reason=reason or ""
+        )
+        stmt = stmt.on_conflict_do_update(
+            index_elements=["chat_id", "user_id"],
+            set_={"reason": stmt.excluded.reason},
+        )
+        SESSION.execute(stmt)
         SESSION.commit()
     _remember_approved(key, True)
 
@@ -93,6 +113,15 @@ def is_approved(chat_id, user_id):
                 return APPROVED[key]
             APPROVED[key] = val
         return val
+    finally:
+        SESSION.close()
+
+
+@unit_of_work_guard
+def get_approval(chat_id, user_id):
+    key = _approval_key(chat_id, user_id)
+    try:
+        return SESSION.get(Approvals, key)
     finally:
         SESSION.close()
 
