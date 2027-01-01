@@ -25,7 +25,7 @@ from Mikobot.logger import LOGGER
 from Mikobot.plugins.connection import connected
 from Mikobot.plugins.disable import disableable
 from Mikobot.plugins.helper_funcs.alternate import send_message, typing_action
-from Mikobot.plugins.helper_funcs.chat_status import check_admin
+from Mikobot.plugins.helper_funcs.chat_status import check_admin, is_user_admin
 from Mikobot.plugins.helper_funcs.extraction import extract_text
 from Mikobot.plugins.helper_funcs.misc import build_keyboard_parser
 from Mikobot.plugins.helper_funcs.msg_types import (
@@ -353,21 +353,38 @@ async def reply_filter(client, message: Message):
                 return
             filt = await asyncio.to_thread(sql.get_filter, chat.id, keyword)
             if filt.reply_text is not None:
+                raw_text = filt.reply_text or ""
+                allow_bot = "{allow_bot}" in raw_text
+                admin_only = "{admin}" in raw_text
+                user_only = "{user}" in raw_text
+                if message.from_user.is_bot and not allow_bot:
+                    continue
+                if admin_only or user_only:
+                    sender_is_admin = await is_user_admin(chat, message.from_user.id)
+                    if admin_only and not sender_is_admin:
+                        continue
+                    if user_only and sender_is_admin:
+                        continue
+                filt_reply_text = (
+                    raw_text.replace("{allow_bot}", "")
+                    .replace("{admin}", "")
+                    .replace("{user}", "")
+                )
                 buttons = await asyncio.to_thread(
                     sql.get_buttons, chat.id, filt.keyword
                 )
                 keyb = build_keyboard_parser(chat.id, buttons)
                 keyboard = InlineKeyboardMarkup(inline_keyboard=keyb)
 
-                if filt.reply_text:
-                    if "%%%" in filt.reply_text:
-                        split = filt.reply_text.split("%%%")
+                if filt_reply_text:
+                    if "%%%" in filt_reply_text:
+                        split = filt_reply_text.split("%%%")
                         if all(split):
                             text = random.choice(split)
                         else:
-                            text = filt.reply_text
+                            text = filt_reply_text
                     else:
-                        text = filt.reply_text
+                        text = filt_reply_text
                     if text.startswith("~!") and text.endswith("!~"):
                         sticker_id = text.replace("~!", "").replace("!~", "")
                         try:
@@ -482,7 +499,7 @@ async def reply_filter(client, message: Message):
                                 chat.id,
                                 filt.file_id,
                                 reply_markup=keyboard,
-                                caption=filt.reply_text,
+                                caption=markdown_to_html(filt_reply_text),
                                 reply_parameters=ReplyParameters(message_id=message.id),
                                 message_thread_id=(
                                     message.message_thread_id if chat.is_forum else None
