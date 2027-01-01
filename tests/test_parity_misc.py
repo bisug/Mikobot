@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock, MagicMock
 
 from Mikobot.plugins import parity_misc
@@ -48,14 +49,33 @@ async def test_schedule_cleanup_deletes_only_selected_kinds(monkeypatch):
 
     monkeypatch.setattr(parity_misc, "_selection", selection)
 
+    created = []
+    real_create_task = asyncio.create_task
+
+    def capture(coro):
+        task = real_create_task(coro)
+        created.append(task)
+        return task
+
+    sleep_calls = []
+
+    async def fake_sleep(seconds):
+        sleep_calls.append(seconds)
+
+    monkeypatch.setattr(parity_misc.asyncio, "create_task", capture)
+    monkeypatch.setattr(parity_misc.asyncio, "sleep", fake_sleep)
+
     message = MagicMock()
     message.chat.id = -1001
     message.delete = AsyncMock()
 
     await parity_misc.schedule_cleanup(message, "note")
+    await created[0]
     message.delete.assert_awaited_once()
+    assert sleep_calls == [300]
 
     await parity_misc.schedule_cleanup(message, "action")
+    assert len(created) == 1
     message.delete.assert_awaited_once()
 
 
@@ -64,11 +84,17 @@ async def test_command_kind_classifies_sender(monkeypatch):
         return user_id == 1
 
     monkeypatch.setattr(parity_misc, "is_user_admin", is_admin)
+    monkeypatch.setattr(parity_misc, "_KNOWN_COMMANDS", frozenset({"ping"}))
 
     def message(user):
         item = MagicMock()
         item.command = ["ping"]
+        item.text = "/ping"
+        item.caption = None
         item.from_user = user
+        item.sender_chat = None
+        item.chat = MagicMock()
+        item.chat.id = -1001
         return item
 
     admin = MagicMock()
@@ -81,7 +107,9 @@ async def test_command_kind_classifies_sender(monkeypatch):
     bot.id = 3
     bot.is_bot = True
 
-    assert await parity_misc._command_kind(message(admin)) == "admin"
-    assert await parity_misc._command_kind(message(user)) == "user"
-    assert await parity_misc._command_kind(message(bot)) == "other"
-    assert await parity_misc._command_kind(message(None)) == "other"
+    assert (
+        await parity_misc._command_kind(message(admin), MagicMock(me=None)) == "admin"
+    )
+    assert await parity_misc._command_kind(message(user), MagicMock(me=None)) == "user"
+    assert await parity_misc._command_kind(message(bot), MagicMock(me=None)) == "other"
+    assert await parity_misc._command_kind(message(None), MagicMock(me=None)) == "other"
