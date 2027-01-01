@@ -158,6 +158,9 @@ def update_flood(chat_id: str, user_id) -> bool:
             return False
 
         if user_id != curr_user_id or user_id is None:
+            if curr_user_id is not None:
+                FLOOD_MESSAGES.pop((str(chat_id), curr_user_id), None)
+                FLOOD_WINDOWS.pop((str(chat_id), curr_user_id), None)
             CHAT_FLOOD[str(chat_id)] = (user_id, DEF_COUNT, limit, timer, clearflood)
             return False
 

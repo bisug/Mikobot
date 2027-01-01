@@ -45,9 +45,8 @@ async def check_flood(client, message: Message):
     if timed:
         should_ban = sql.update_flood_timer(chat.id, user.id, message.id)
     else:
-        if clear:
-            sql.track_message(chat.id, user.id, message.id)
         should_ban = sql.update_flood(chat.id, user.id)
+        sql.track_message(chat.id, user.id, message.id)
     if not should_ban:
         return ""
 
