@@ -1040,7 +1040,9 @@ if __name__ == "__main__":
         raise
     finally:
         try:
-            loop.run_until_complete(app.stop())
+            result = app.stop()
+            if asyncio.iscoroutine(result):
+                loop.run_until_complete(result)
         except Exception:
             LOGGER.exception("Failed to stop Kurigram client")
         try:
