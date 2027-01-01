@@ -252,7 +252,6 @@ Mikobot/
 │   ├── __main__.py              Handler registration and entry point
 │   ├── events.py                Kurigram handler registration helpers and events registry
 │   ├── state.py                 Shared httpx client
-│   ├── elevated_users.json      Runtime elevated user additions
 │   ├── plugins/                 62 feature modules + helper_funcs
 │   └── utils/                   Caching, filters, error capture, parsing
 ├── Database/
@@ -302,7 +301,7 @@ Mikobot/
 | Fun and media | `cosplay`, `couple`, `echo`, `extra`, `fun`, `hyperlink`, `imagegen`, `sangmata`, `stickers`, `telegraph` |
 | Information | `alive`, `info`, `karma`, `log_channel`, `ping`, `speedtest` |
 | Search and translation | `bug`, `instadl`, `pkang`, `quotely`, `reverse`, `search`, `tr` |
-| Reference data | `anime`, `antinsfw`, `disasters`, `genshin`, `pokedex`, `sports` |
+| Reference data | `anime`, `antinsfw`, `genshin`, `pokedex`, `sports` |
 
 `LOAD` forces a start order and `NO_LOAD` skips modules entirely. Both accept a space-separated list
 of module file names without the `.py` suffix.
@@ -336,10 +335,8 @@ Full reference with defaults and elevated user ranks:
 | Variable | Default | Description |
 | --- | --- | --- |
 | `DEV_USERS` | empty | Space-separated sudo user IDs |
-| `DRAGONS` | empty | Space-separated sudo user IDs |
-| `DEMONS` | empty | Users allowed to run the global ban command |
-| `WOLVES` | empty | Whitelisted users that cannot be banned |
-| `TIGERS` | empty | Users the bot may never ban |
+| `SUDO_USERS` | empty | Space-separated sudo user IDs |
+| `MOD_USERS` | empty | Space-separated moderator user IDs (display/listing only) |
 | `BL_CHATS` | empty | Space-separated blacklisted chat IDs |
 | `LOAD` | empty | Force a plugin start order |
 | `NO_LOAD` | empty | Skip plugins by file name |

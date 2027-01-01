@@ -75,17 +75,12 @@ being skipped, because a silently dropped admin is worse than a failed boot.
 
 | Variable | Rank | Effect |
 | --- | --- | --- |
-| `DRAGONS` | Dragon | Admin level commands, merged with `DEV_USERS` |
-| `DEV_USERS` | Dragon | Same as dragons |
-| `DEMONS` | Demon | May run the global ban command |
-| `WOLVES` | Wolf | Cannot be banned by the bot |
-| `TIGERS` | Tiger | Never bannable |
-| `BL_CHATS` | n/a | Space-separated blacklisted chat IDs |
+| DEV_USERS | Developer | Developer-restricted bot commands |
+| SUDO_USERS | Sudo | Sudo/admin-level bot commands (includes developers) |
+| MOD_USERS | Moderator | Staff rank for display/listing only (no command-gate bypass) |
+| BL_CHATS | n/a | Space-separated blacklisted chat IDs |
 
-`Mikobot/elevated_users.json` adds runtime users under the keys `sudos`, `supports`, `whitelists` and
-`tigers`. The file also has `devs` and `spammers` keys that no code reads. The four active keys are
-merged with the environment lists at import time, and `OWNER_ID` is always added to the dragon and
-dev sets.
+OWNER_ID is always included in the developer and sudo user sets.
 
 ## Module selection
 

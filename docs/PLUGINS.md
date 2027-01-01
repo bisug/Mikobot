@@ -125,7 +125,6 @@ name in that list, so dropping a new file into the directory is enough to regist
 | `genshin` | Genshin | Genshin Impact characters, weapons, and artifact lookups |
 | `pokedex` | Pokedex | `pokedex`, backed by [PokeAPI](https://pokeapi.co/) |
 | `sports` | Sports | `cricket`, `football`, backed by [TheSportsDB](https://www.thesportsdb.com/) |
-| `disasters` | Devs | `addsudo`, `addtiger`, runtime elevation helpers |
 
 ## Disabled or feature flagged
 
