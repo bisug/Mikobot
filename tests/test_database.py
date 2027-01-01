@@ -361,26 +361,29 @@ def test_search_user_in_fed_cached():
 
 
 def test_ensure_columns_adds_columns_and_backfills_defaults(monkeypatch):
-    from sqlalchemy import create_engine, text
+    from sqlalchemy import inspect as sa_inspect
+    from sqlalchemy import text
 
     import Database.sql as db
     from Database.sql.antiflood_sql import FloodControl
 
-    engine = create_engine("sqlite:///:memory:")
+    engine = db.ENGINE
+    table = "tmp_ensure_cols_test"
     with engine.begin() as connection:
-        connection.execute(text("CREATE TABLE antiflood (chat_id VARCHAR PRIMARY KEY)"))
-        connection.execute(text("INSERT INTO antiflood (chat_id) VALUES ('1')"))
+        connection.execute(text(f"DROP TABLE IF EXISTS {table}"))
+        connection.execute(text(f"CREATE TABLE {table} (chat_id VARCHAR PRIMARY KEY)"))
+        connection.execute(text(f"INSERT INTO {table} (chat_id) VALUES ('1')"))
     monkeypatch.setattr(db, "ENGINE", engine)
 
-    db.ensure_columns("antiflood", FloodControl)
+    db.ensure_columns(table, FloodControl)
 
+    columns = {column["name"] for column in sa_inspect(engine).get_columns(table)}
     with engine.connect() as connection:
-        columns = {
-            row[1] for row in connection.execute(text("PRAGMA table_info(antiflood)"))
-        }
         row = connection.execute(
-            text('SELECT "limit", timer, clearflood FROM antiflood')
+            text(f'SELECT "limit", timer, clearflood FROM {table}')
         ).one()
+    with engine.begin() as connection:
+        connection.execute(text(f"DROP TABLE IF EXISTS {table}"))
     assert {"chat_id", "limit", "timer", "clearflood"} <= columns
     assert tuple(row) == (0, 0, 0)
 
@@ -389,16 +392,18 @@ def test_ensure_columns_drops_legacy_column_first(monkeypatch):
     from contextlib import contextmanager
     from unittest.mock import MagicMock
 
-    from sqlalchemy import create_engine, text
+    from sqlalchemy import text
 
     import Database.sql as db
     from Database.sql.cust_filters_sql import CustomFilters
 
-    engine = create_engine("sqlite:///:memory:")
+    engine = db.ENGINE
+    table = "tmp_ensure_drop_test"
     with engine.begin() as connection:
+        connection.execute(text(f"DROP TABLE IF EXISTS {table}"))
         connection.execute(
             text(
-                "CREATE TABLE cust_filters "
+                f"CREATE TABLE {table} "
                 "(chat_id VARCHAR PRIMARY KEY, has_markdown BOOLEAN)"
             )
         )
@@ -412,14 +417,17 @@ def test_ensure_columns_drops_legacy_column_first(monkeypatch):
     def record_only():
         yield recorder
 
+    real_begin = engine.begin
     monkeypatch.setattr(engine, "begin", record_only)
     monkeypatch.setattr(db, "ENGINE", engine)
 
-    db.ensure_columns("cust_filters", CustomFilters, drop_columns=("has_markdown",))
+    db.ensure_columns(table, CustomFilters, drop_columns=("has_markdown",))
 
-    assert statements[0] == (
-        "ALTER TABLE cust_filters DROP COLUMN IF EXISTS has_markdown"
-    )
+    monkeypatch.setattr(engine, "begin", real_begin)
+    with engine.begin() as connection:
+        connection.execute(text(f"DROP TABLE IF EXISTS {table}"))
+
+    assert statements[0] == (f"ALTER TABLE {table} DROP COLUMN IF EXISTS has_markdown")
 
 
 def test_fusers_parse_warning_distinction(monkeypatch):
