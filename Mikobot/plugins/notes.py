@@ -35,7 +35,11 @@ from Mikobot.plugins.helper_funcs.string_handling import (
     markdown_to_html,
 )
 from Mikobot.utils.consts import MessageLimit
-from Mikobot.utils.parser import escape_markdown, mention_markdown
+from Mikobot.utils.parser import (
+    escape_markdown,
+    extract_format_fillings,
+    mention_markdown,
+)
 
 from .cust_filters import MessageHandlerChecker
 
@@ -192,16 +196,24 @@ async def get(
                 if in_pm
                 else (message.message_thread_id if chat.is_forum else None)
             )
-            formatted_text = text if no_format else markdown_to_html(text)
+            raw_send_text = text
+            raw_send_text, format_opts = extract_format_fillings(raw_send_text)
+            formatted_text = (
+                raw_send_text if no_format else markdown_to_html(raw_send_text)
+            )
             if note.msgtype in (sql.Types.BUTTON_TEXT, sql.Types.TEXT):
                 sent = await client.send_message(
                     chat_id,
                     formatted_text,
                     reply_parameters=reply_params,
                     parse_mode=parseMode,
-                    link_preview_options=LinkPreviewOptions(is_disabled=True),
+                    link_preview_options=LinkPreviewOptions(
+                        is_disabled=not format_opts["preview"]
+                    ),
                     reply_markup=keyboard,
                     message_thread_id=thread_id,
+                    disable_notification=format_opts["nonotif"],
+                    protect_content=format_opts["protect"],
                 )
             else:
                 sent = await ENUM_FUNC_MAP[note.msgtype](
