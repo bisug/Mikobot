@@ -380,7 +380,7 @@ async def _denial(client, event, spec, status):
             False,
         )
     if spec["only_sudo"]:
-        if user_id in status.DRAGONS:
+        if user_id in status.SUDO_USERS:
             return None
         return ("Who dis non-admin telling me what to do? You want a punch?", False)
 
@@ -390,7 +390,7 @@ async def _denial(client, event, spec, status):
             is_anon_admin
             or anon_trusted
             or status.granted(user_member, permission)
-            or user_id in status.DRAGONS
+            or user_id in status.SUDO_USERS
         ):
             if spec["no_reply"]:
                 return ("", True)
@@ -407,7 +407,7 @@ async def _denial(client, event, spec, status):
         is_anon_admin
         or anon_trusted
         or status.is_admin(user_member)
-        or user_id in status.DRAGONS
+        or user_id in status.SUDO_USERS
     ):
         return ("You are not an admin here.", False)
     return None

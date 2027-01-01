@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
@@ -16,7 +15,7 @@ def _load_local_env():
                 continue
             key, value = line.split("=", 1)
             key = key.strip()
-            value = value.strip().strip("\\\"'")
+            value = value.strip().strip("\"'")
             if key and key not in os.environ:
                 os.environ[key] = value
     except FileNotFoundError:
@@ -25,8 +24,6 @@ def _load_local_env():
 
 # Load .env before importing Mikobot.logger so LOG_LEVEL and LOG_FORMAT apply.
 _load_local_env()
-
-from Mikobot.logger import LOGGER  # noqa: E402
 
 
 def env_bool(name, default=False):
@@ -75,15 +72,6 @@ def _int_set(values, message):
         raise Exception(message) from None
 
 
-def _load_elevated_users():
-    path = Path(__file__).resolve().parent / "elevated_users.json"
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except OSError, ValueError:
-        LOGGER.exception("Unable to load elevated users from %s", path)
-        return {}
-
-
 WORKERS = env_int("WORKERS", min(8, (os.cpu_count() or 4) * 2))
 
 API_ID = env_int("API_ID", message="Your API_ID env variable is not a valid integer.")
@@ -113,49 +101,24 @@ BL_CHATS = _int_set(
     os.environ.get("BL_CHATS", "").split(),
     "Your blacklisted chats list does not contain valid integers.",
 )
-DRAGONS = _int_set(
-    os.environ.get("DRAGONS", "").split(),
-    "Your sudo or dev users list does not contain valid integers.",
-)
 DEV_USERS = _int_set(
     os.environ.get("DEV_USERS", "").split(),
-    "Your sudo or dev users list does not contain valid integers.",
+    "Your dev users list does not contain valid integers.",
 )
-DEMONS = _int_set(
-    os.environ.get("DEMONS", "").split(),
-    "Your support users list does not contain valid integers.",
+SUDO_USERS = _int_set(
+    os.environ.get("SUDO_USERS", "").split(),
+    "Your sudo users list does not contain valid integers.",
 )
-TIGERS = _int_set(
-    os.environ.get("TIGERS", "").split(),
-    "Your tiger users list does not contain valid integers.",
-)
-WOLVES = _int_set(
-    os.environ.get("WOLVES", "").split(),
-    "Your whitelisted users list does not contain valid integers.",
+MOD_USERS = _int_set(
+    os.environ.get("MOD_USERS", "").split(),
+    "Your mod users list does not contain valid integers.",
 )
 
-ELEVATED_USERS = _load_elevated_users()
-DRAGONS.update(int(user_id) for user_id in ELEVATED_USERS.get("sudos", []))
-DEMONS.update(int(user_id) for user_id in ELEVATED_USERS.get("supports", []))
-WOLVES.update(int(user_id) for user_id in ELEVATED_USERS.get("whitelists", []))
-TIGERS.update(int(user_id) for user_id in ELEVATED_USERS.get("tigers", []))
-DRAGONS.add(OWNER_ID)
+SUDO_USERS.add(OWNER_ID)
 DEV_USERS.add(OWNER_ID)
 
-# Baseline copies of the resolved tiers. These must be taken after the elevated
-# users are merged and the owner is added, otherwise apply_elevated_users rebuilds
-# the runtime lists from a baseline that is missing the owner and every promoted
-# user, silently dropping them on the next promotion.
-CONFIG_SUDOS = set(DRAGONS)
-CONFIG_DEMONS = set(DEMONS)
-CONFIG_WOLVES = set(WOLVES)
-CONFIG_TIGERS = set(TIGERS)
-
-SUPPORT_STAFF = (
-    [int(OWNER_ID)] + list(DRAGONS) + list(WOLVES) + list(DEMONS) + list(DEV_USERS)
-)
-DRAGONS = list(DRAGONS) + list(DEV_USERS)
+# Sudo includes devs; owner is already present in both sets.
+SUDO_USERS = list(SUDO_USERS) + list(DEV_USERS)
 DEV_USERS = list(DEV_USERS)
-WOLVES = list(WOLVES)
-DEMONS = list(DEMONS)
-TIGERS = list(TIGERS)
+MOD_USERS = list(MOD_USERS)
+SUPPORT_STAFF = list({OWNER_ID, *SUDO_USERS, *DEV_USERS, *MOD_USERS})
