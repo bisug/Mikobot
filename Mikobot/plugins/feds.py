@@ -193,8 +193,15 @@ async def del_fed(client, message: Message):
             await message.reply_text("Only federation owners can do this!")
             return
     else:
-        await message.reply_text("What should I delete?")
-        return
+        owned = sql.get_user_owner_fed_full(user.id)
+        if not owned:
+            await message.reply_text("You do not own a federation.")
+            return
+        fed_id = owned[0]["fed_id"]
+        getinfo = sql.get_fed_info(fed_id)
+        if getinfo is False:
+            await message.reply_text("This federation does not exist.")
+            return
 
     if is_user_fed_owner(fed_id, user.id) is False:
         await message.reply_text("Only federation owners can do this!")
@@ -229,14 +236,24 @@ async def del_fed(client, message: Message):
 async def rename_fed(client, message: Message):
     user = message.from_user
     msg = message
-    args = msg.text.split(None, 2)
+    raw = msg.text.split(None, 1)
+    if len(raw) < 2 or not raw[1].strip():
+        return await msg.reply_text("Usage: /renamefed <newname>")
 
-    if len(args) < 3:
-        return await msg.reply_text("Usage: /renamefed <fed_id> <newname>")
+    rest = raw[1].strip()
+    parts = rest.split(None, 1)
 
-    fed_id, newname = args[1], args[2]
+    # Support both /renamefed <fed_id> <newname> and /renamefed <newname>.
+    if len(parts) == 2 and sql.get_fed_info(parts[0]):
+        fed_id, newname = parts[0], parts[1].strip()
+    else:
+        owned = sql.get_user_owner_fed_full(user.id)
+        if not owned:
+            return await msg.reply_text("You do not own a federation.")
+        fed_id = owned[0]["fed_id"]
+        newname = rest
+
     verify_fed = sql.get_fed_info(fed_id)
-
     if not verify_fed:
         return await msg.reply_text("That federation does not exist.")
 
@@ -2043,31 +2060,35 @@ async def set_fed_log(client, message: Message):
         return
 
     if args:
-        fedinfo = sql.get_fed_info(args[0])
+        fed_id = args[0]
+        fedinfo = sql.get_fed_info(fed_id)
         if not fedinfo:
             await send_message(message, "This Federation does not exist!")
             return
-        isowner = is_user_fed_owner(args[0], user.id)
-        if not isowner:
-            await send_message(
-                message,
-                "Only federation creator can set federation logs.",
-            )
-            return
-        setlog = sql.set_fed_log(args[0], chat.id)
-        if setlog:
-            await send_message(
-                message,
-                "Federation log `{}` has been set to {}".format(
-                    fedinfo["fname"],
-                    chat.title,
-                ),
-                parse_mode=ParseMode.MARKDOWN,
-            )
     else:
+        owned = sql.get_user_owner_fed_full(user.id)
+        if not owned:
+            await send_message(message, "You do not own a federation.")
+            return
+        fed_id = owned[0]["fed_id"]
+        fedinfo = sql.get_fed_info(fed_id)
+
+    isowner = is_user_fed_owner(fed_id, user.id)
+    if not isowner:
         await send_message(
             message,
-            "You have not provided your federated ID!",
+            "Only federation creator can set federation logs.",
+        )
+        return
+    setlog = sql.set_fed_log(fed_id, chat.id)
+    if setlog:
+        await send_message(
+            message,
+            "Federation log `{}` has been set to {}".format(
+                fedinfo["fname"],
+                chat.title,
+            ),
+            parse_mode=ParseMode.MARKDOWN,
         )
 
 
@@ -2077,39 +2098,36 @@ async def unset_fed_log(client, message: Message):
     chat = message.chat
     user = message.from_user
 
-    if chat.type == ChatType.PRIVATE:
-        await send_message(
-            message,
-            "This command works only in groups, not in PM.",
-        )
-        return
-
     if args:
-        fedinfo = sql.get_fed_info(args[0])
+        fed_id = args[0]
+        fedinfo = sql.get_fed_info(fed_id)
         if not fedinfo:
             await send_message(message, "This Federation does not exist!")
             return
-        isowner = is_user_fed_owner(args[0], user.id)
-        if not isowner:
-            await send_message(
-                message,
-                "Only federation creator can set federation logs.",
-            )
-            return
-        setlog = sql.set_fed_log(args[0], None)
-        if setlog:
-            await send_message(
-                message,
-                "Federation log `{}` has been revoked on {}".format(
-                    fedinfo["fname"],
-                    chat.title,
-                ),
-                parse_mode=ParseMode.MARKDOWN,
-            )
     else:
+        owned = sql.get_user_owner_fed_full(user.id)
+        if not owned:
+            await send_message(message, "You do not own a federation.")
+            return
+        fed_id = owned[0]["fed_id"]
+        fedinfo = sql.get_fed_info(fed_id)
+
+    isowner = is_user_fed_owner(fed_id, user.id)
+    if not isowner:
         await send_message(
             message,
-            "You have not provided your federated ID!",
+            "Only federation creator can set federation logs.",
+        )
+        return
+    setlog = sql.set_fed_log(fed_id, None)
+    if setlog:
+        await send_message(
+            message,
+            "Federation log `{}` has been revoked on {}".format(
+                fedinfo["fname"],
+                chat.title,
+            ),
+            parse_mode=ParseMode.MARKDOWN,
         )
 
 
