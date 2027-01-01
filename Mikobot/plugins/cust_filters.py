@@ -40,12 +40,14 @@ from Mikobot.plugins.helper_funcs.string_handling import (
     markdown_to_html,
     split_quotes,
 )
+from Mikobot.plugins.rules import rules_button
 from Mikobot.utils.consts import ChatID
 from Mikobot.utils.errors import is_reply_message_invalid
 from Mikobot.utils.filters import GROUPS
 from Mikobot.utils.parser import (
     escape_markdown,
     extract_format_fillings,
+    extract_rules_filling,
     mention_html,
 )
 
@@ -396,6 +398,15 @@ async def reply_filter(client, message: Message):
                     else:
                         text = filt_reply_text
                     text, format_opts = extract_format_fillings(text)
+                    text, wants_rules = extract_rules_filling(text)
+                    if wants_rules:
+                        rows = (
+                            list(keyboard.inline_keyboard)
+                            if keyboard.inline_keyboard
+                            else []
+                        )
+                        rows.append([rules_button(chat.id)])
+                        keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
                     text, format_opts = extract_format_fillings(text)
                     if text.startswith("~!") and text.endswith("!~"):
                         sticker_id = text.replace("~!", "").replace("!~", "")
@@ -517,7 +528,7 @@ async def reply_filter(client, message: Message):
                                 chat.id,
                                 filt.file_id,
                                 reply_markup=keyboard,
-                                caption=markdown_to_html(filt_reply_text),
+                                caption=markdown_to_html(filtext),
                                 reply_parameters=ReplyParameters(message_id=message.id),
                                 message_thread_id=(
                                     message.message_thread_id if chat.is_forum else None

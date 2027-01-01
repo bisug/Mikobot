@@ -23,19 +23,17 @@ from Mikobot.plugins.helper_funcs.string_handling import (
 from Mikobot.utils.filters import GROUPS
 
 
-def _rules_markup(chat_id):
+def rules_button(chat_id):
     label = sql.get_rules_button(chat_id) or "Rules"
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=label,
-                    url=f"t.me/{BOT_USERNAME}?start={chat_id}",
-                    style=ButtonStyle.PRIMARY,
-                ),
-            ],
-        ],
+    return InlineKeyboardButton(
+        text=label,
+        url=f"t.me/{BOT_USERNAME}?start={chat_id}",
+        style=ButtonStyle.PRIMARY,
     )
+
+
+def _rules_markup(chat_id):
+    return InlineKeyboardMarkup(inline_keyboard=[[rules_button(chat_id)]])
 
 
 async def _rules_button_reply(message, chat_id):

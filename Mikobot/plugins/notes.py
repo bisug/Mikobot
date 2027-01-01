@@ -34,10 +34,12 @@ from Mikobot.plugins.helper_funcs.string_handling import (
     escape_invalid_curly_brackets,
     markdown_to_html,
 )
+from Mikobot.plugins.rules import rules_button
 from Mikobot.utils.consts import MessageLimit
 from Mikobot.utils.parser import (
     escape_markdown,
     extract_format_fillings,
+    extract_rules_filling,
     mention_markdown,
 )
 
@@ -198,6 +200,13 @@ async def get(
             )
             raw_send_text = text
             raw_send_text, format_opts = extract_format_fillings(raw_send_text)
+            raw_send_text, wants_rules = extract_rules_filling(raw_send_text)
+            if wants_rules and not no_format:
+                rows = (
+                    list(keyboard.inline_keyboard) if keyboard.inline_keyboard else []
+                )
+                rows.append([rules_button(note_chat_id)])
+                keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
             formatted_text = (
                 raw_send_text if no_format else markdown_to_html(raw_send_text)
             )
@@ -216,15 +225,21 @@ async def get(
                     protect_content=format_opts["protect"],
                 )
             else:
+                send_kwargs = {
+                    "caption": formatted_text,
+                    "reply_parameters": reply_params,
+                    "parse_mode": parseMode,
+                    "reply_markup": keyboard,
+                    "message_thread_id": thread_id,
+                    "protect_content": format_opts["protect"],
+                    "disable_notification": format_opts["nonotif"],
+                }
+                if note.msgtype in (sql.Types.PHOTO, sql.Types.VIDEO):
+                    send_kwargs["has_spoiler"] = format_opts["mediaspoiler"]
                 sent = await ENUM_FUNC_MAP[note.msgtype](
                     chat_id,
                     note.file,
-                    caption=formatted_text,
-                    reply_parameters=reply_params,
-                    parse_mode=parseMode,
-                    link_preview_options=LinkPreviewOptions(is_disabled=True),
-                    reply_markup=keyboard,
-                    message_thread_id=thread_id,
+                    **send_kwargs,
                 )
             await _cleanup_note(sent)
 
