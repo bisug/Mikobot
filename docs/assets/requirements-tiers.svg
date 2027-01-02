@@ -40,7 +40,7 @@
   <text class="sub" x="64" y="344">What you give up:</text>
   <text class="sub" x="64" y="366">ONNX loads its classifier model on first use</text>
   <text class="sub" x="64" y="386">ffmpeg frame extraction is slow</text>
-  <text class="sub" x="64" y="406">WORKERS defaults to min(8, cpu*2)</text>
+  <text class="sub" x="64" y="406">WORKERS defaults to min(32, max(2, cpu*2))</text>
   <text class="sub" x="64" y="426">Fits: Render 0.5c-512mb</text>
   <text class="sub" x="64" y="452">1 Mbps up, 5 GB per month</text>
 
