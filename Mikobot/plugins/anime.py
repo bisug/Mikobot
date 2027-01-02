@@ -37,6 +37,7 @@ from Mikobot.logger import LOGGER as log
 from Mikobot.state import state
 from Mikobot.utils.cmdprefix import PREFIX_HANDLER
 from Mikobot.utils.errors import FLOOD_WAIT_ERRORS, flood_wait_seconds
+from Mikobot.utils.message import delete_later
 
 FILLERS = TTLCache(maxsize=1000, ttl=900)
 
@@ -60,18 +61,6 @@ DOWN_PATH = "Mikobot/downloads/"
 
 USER_JSON = TTLCache(maxsize=5000, ttl=60)
 USER_WC = TTLCache(maxsize=5000, ttl=60)
-
-
-async def _delete_later(msg, delay: float = 5.0):
-    try:
-        await asyncio.sleep(delay)
-        await msg.delete()
-    except Exception:
-        pass
-
-
-def delete_later(msg, delay: float = 5.0):
-    asyncio.create_task(_delete_later(msg, delay))
 
 
 LANGUAGES = {

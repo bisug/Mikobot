@@ -10,7 +10,7 @@ from pyrogram import Client, filters
 from pyrogram.types import InputMediaPhoto, Message
 
 from Mikobot import app
-from Mikobot.state import state
+from Mikobot.utils.http import fetch_json as _get_json
 
 OPENVERSE_IMAGES_URL = "https://api.openverse.org/v1/images/"
 DUCKDUCKGO_URL = "https://api.duckduckgo.com/"
@@ -20,12 +20,6 @@ MAX_RESULTS = 7
 
 def _query(message: Message) -> str:
     return " ".join(message.command[1:]).strip()
-
-
-async def _get_json(url: str, params: dict):
-    response = await state.get(url, params=params, timeout=10)
-    response.raise_for_status()
-    return response.json()
 
 
 def _safe_text(value, limit: int = 300) -> str:

@@ -13,7 +13,7 @@ from pyrogram.types import (
 )
 
 from Mikobot.events import on_callback, on_message
-from Mikobot.state import state
+from Mikobot.utils.http import fetch_json
 
 SPORTDB_KEY = os.getenv("SPORTDB_API_KEY", "123")
 SPORTDB_URL = f"https://www.thesportsdb.com/api/v1/json/{SPORTDB_KEY}"
@@ -22,9 +22,7 @@ MAX_LEAGUES = 10
 
 
 async def _get_json(path: str) -> dict:
-    response = await state.get(f"{SPORTDB_URL}/{path}", timeout=10)
-    response.raise_for_status()
-    data = response.json()
+    data = await fetch_json(f"{SPORTDB_URL}/{path}")
     return data if isinstance(data, dict) else {}
 
 
