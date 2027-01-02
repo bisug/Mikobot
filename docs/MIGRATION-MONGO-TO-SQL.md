@@ -28,12 +28,23 @@ The one store is now `Database/sql/`; see [DATABASE.md](DATABASE.md).
 - Every data helper is wrapped in `@unit_of_work_guard` (enforced by `tests/test_database.py`).
 - Tables are created by `create_all_tables()` in `Database/sql/__init__.py`.
 
-## Open item
+## Data migration (old MongoDB -> PostgreSQL)
 
-The original plan referred to `scripts/backfill_mongo_to_sql.py` to copy data from a Mongo cluster.
-That script is not in this repository. If you are migrating data from an older Mongo-backed
-instance, the backfill procedure has to be written or recovered before the old credentials are
-revoked.
+Use `scripts/backfill_mongo_to_sql.py` to copy migrated collections from an old Mongo-backed
+instance into the current PostgreSQL schema.
+
+```bash
+python -m pip install pymongo
+python scripts/backfill_mongo_to_sql.py --dry-run
+python scripts/backfill_mongo_to_sql.py
+```
+
+Notes:
+- Run with the bot stopped.
+- Set `MONGO_DB_URI` (or `MONGO_URL`/`MONGO_URI`), `DB_NAME` (default `MikoDB`), and `DATABASE_URL`.
+- The script is idempotent for primary-keyed rows (`merge`) and commits in one transaction.
+- It migrates whispers, locale, toggles, karma/couples, sangmata, force-subscribe, and anime collections.
+- Disabled commands (`DC`) are intentionally not migrated from Mongo because `/disable` already wrote to PostgreSQL.
 
 ## Verification
 
