@@ -55,7 +55,7 @@ Mikobot needs four things. Gather them first, because every platform below asks 
 
 Four more values come from the group you want the bot to log into:
 
-- `EVENT_LOGS`: a channel ID where the bot posts events.
+- `EVENT_LOGS`: a channel ID where the bot posts events and handler failure reports.
 - `MESSAGE_DUMP`: a chat ID used as a dump.
 - `SUPPORT_CHAT` and `SUPPORT_ID`: your support group username and numeric ID.
 

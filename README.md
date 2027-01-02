@@ -112,7 +112,7 @@ PostgreSQL is the only store. MongoDB was retired after every feature moved acro
 | Plugin bus | [`Mikobot/events.py`](Mikobot/events.py) | Registers Kurigram handlers behind one signature |
 | HTTP client | [`Mikobot/state.py`](Mikobot/state.py) | One shared `httpx.AsyncClient` with HTTP/2 and a 20 second timeout |
 | Plugins | [`Mikobot/plugins`](Mikobot/plugins) | 62 feature modules, auto-discovered |
-| SQL layer | [`Database/sql`](Database/sql) | 29 SQLAlchemy model modules, 56 tables, backed by PostgreSQL; see [docs/DATABASE.md](docs/DATABASE.md) |
+| SQL layer | [`Database/sql`](Database/sql) | 28 SQLAlchemy model modules, 56 tables, backed by PostgreSQL; see [docs/DATABASE.md](docs/DATABASE.md) |
 | Shared helpers | [`Mikobot/utils`](Mikobot/utils), [`Mikobot/plugins/helper_funcs`](Mikobot/plugins/helper_funcs) | Caching, custom filters, error capture, message parsing, readable sizes |
 | Static assets | [`Extra`](Extra) | Fonts and default avatars |
 
@@ -255,7 +255,7 @@ Mikobot/
 │   ├── plugins/                 62 feature modules + helper_funcs
 │   └── utils/                   Caching, filters, error capture, parsing
 ├── Database/
-│   └── sql/                     29 SQLAlchemy model modules
+│   └── sql/                     28 SQLAlchemy model modules
 ├── Extra/                       Fonts and default images
 ├── tests/                       unittest regression suite
 ├── docs/                        Documentation and SVG diagrams
@@ -325,7 +325,7 @@ Full reference with defaults and elevated user ranks:
 | `TOKEN` | Bot token from [@BotFather](https://t.me/BotFather) | `123456:AA...` |
 | `OWNER_ID` | Your numeric Telegram user ID | `123456789` |
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@host:5432/db` |
-| `EVENT_LOGS` | Channel ID for bot-level event logs | `-1001234567890` |
+| `EVENT_LOGS` | Channel ID for bot-level events and handler failure reports | `-1001234567890` |
 | `MESSAGE_DUMP` | Dump chat ID for archived messages | `-1001234567890` |
 | `SUPPORT_CHAT` | Support group username without the `@` | `MySupportGroup` |
 | `SUPPORT_ID` | Support group numeric ID | `-1001234567890` |
@@ -351,6 +351,7 @@ Full reference with defaults and elevated user ranks:
 | `ACTIVITY_LOG` | `True` | Log a summary of every incoming update; set to `False` to reduce log volume |
 | `BAN_STICKER` | empty | Sticker file ID banned in all groups |
 | `TEMP_DOWNLOAD_DIRECTORY` | `./` | Scratch directory for media |
+| `WORKERS` | CPU-based | Pyrogram update workers and asyncio thread-pool size (default `max(4, min(32, cpu*2))`, container-aware) |
 
 Never commit a filled `.env`. The file is already listed in `.gitignore`.
 
@@ -508,7 +509,8 @@ The `docker` job builds the worker image with Buildx, loads it locally, and asse
 The test suite in [`tests/`](tests/) covers deployment manifests, documentation links, core
 utilities, database operations, security policies, and plugin configurations.
 
-Reproduce the gate locally (with a reachable PostgreSQL instance for the database tests):
+Reproduce the gate locally (the test suite requires a reachable PostgreSQL instance; it uses a
+`*_test` database derived from `DATABASE_URL`):
 
 ```bash
 uv sync --frozen
