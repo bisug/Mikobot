@@ -45,37 +45,96 @@ def normalize_text(text: str) -> str:
     return text.strip().lower()
 
 
+_CONFUSABLE_CLASSES = {
+    "a": "[aаa]",
+    "b": "[bвb]",
+    "c": "[cсc]",
+    "e": "[eеe]",
+    "h": "[hһh]",
+    "i": "[iіi]",
+    "j": "[jјj]",
+    "k": "[kкk]",
+    "m": "[mмm]",
+    "o": "[oоo0]",
+    "p": "[pрp]",
+    "s": "[sѕs]",
+    "t": "[tтt]",
+    "x": "[xхx]",
+    "y": "[yуy]",
+}
+
+
+def _wildcard_tokens(trigger: str):
+    """Yield (kind, value) tokens for blocklist wildcard parsing.
+
+    Supports \\*, \\?, \\\\ escapes, ** (any chars including spaces),
+    * (non-space run), ? (single non-space char), and literals.
+    """
+    index = 0
+    while index < len(trigger):
+        char = trigger[index]
+        if char == "\\":
+            if index + 1 < len(trigger):
+                yield ("literal", trigger[index + 1])
+                index += 2
+            else:
+                yield ("literal", "\\")
+                index += 1
+        elif char == "*" and index + 1 < len(trigger) and trigger[index + 1] == "*":
+            yield ("any", "**")
+            index += 2
+        elif char == "*":
+            yield ("star", "*")
+            index += 1
+        elif char == "?":
+            yield ("qmark", "?")
+            index += 1
+        else:
+            yield ("literal", char)
+            index += 1
+
+
+def _has_wildcard_modifier(trigger: str) -> bool:
+    return any(
+        kind in ("star", "qmark", "any") for kind, _ in _wildcard_tokens(trigger)
+    )
+
+
 @lru_cache(maxsize=4096)
 def _wildcard_pattern(trigger: str) -> str:
     """Translate blocklist modifiers into a regex body.
 
-    ? matches exactly one non-space character and * matches any run of them.
-    Everything else is literal, so a trigger can never inject regex syntax.
+    ? matches exactly one non-space character, * matches any run of them,
+    and ** matches any run of characters including spaces. A backslash
+    escapes the next character literally. Everything else is literal.
     """
     out = []
-    for char in trigger:
-        if char == "?":
+    for kind, value in _wildcard_tokens(trigger):
+        if kind == "qmark":
             out.append(r"[^\s]")
-        elif char == "*":
+        elif kind == "star":
             out.append(r"[^\s]*")
+        elif kind == "any":
+            out.append(r".*")
         else:
-            out.append(re.escape(char))
+            out.append(re.escape(value))
     return "".join(out)
 
 
 @lru_cache(maxsize=4096)
 def _base_pattern(trigger: str) -> re.Pattern:
-    """Word-boundary match, or a prefix match when modifiers are present.
+    """Word-boundary match, or a free match when modifiers are present.
 
     Word-based matching is what makes "hi" not fire inside "this", so the
-    boundary guard is kept for plain triggers. A trigger using ? or * is a
-    deliberate substring pattern, and a boundary there would stop "bit?" from
-    matching "bits".
+    boundary guard is kept for plain triggers. A trigger using an unescaped
+    ? or * is a deliberate wildcard pattern, and a boundary there would stop
+    "bit?" from matching "bits".
     """
     normalized = normalize_text(trigger)
-    if "?" in trigger or "*" in trigger:
-        return re.compile(_wildcard_pattern(normalized))
-    return re.compile(r"(?<![\w])" + re.escape(normalized) + r"(?![\w])")
+    body = _wildcard_pattern(normalized)
+    if _has_wildcard_modifier(normalized):
+        return re.compile(body)
+    return re.compile(r"(?<![\w])" + body + r"(?![\w])")
 
 
 # Typed triggers are stored as "type:payload" so one composite primary key can
@@ -220,26 +279,19 @@ def matches_text(trigger: str, text: str) -> bool:
     if kind == "lookalike":
         # Confusable shapes catch Cyrillic lookalikes and digit substitutions
         # that a literal comparison would sail straight past.
-        body = _wildcard_pattern(normalize_text(payload).replace("*", ""))
-        classes = {
-            "a": "[aаa]",
-            "b": "[bвb]",
-            "c": "[cсc]",
-            "e": "[eеe]",
-            "h": "[hһh]",
-            "i": "[iіi]",
-            "j": "[jјj]",
-            "k": "[kкk]",
-            "m": "[mмm]",
-            "o": "[oоo0]",
-            "p": "[pрp]",
-            "s": "[sѕs]",
-            "t": "[tтt]",
-            "x": "[xхx]",
-            "y": "[yуy]",
-        }
-        expanded = "".join(classes.get(char, re.escape(char)) for char in body)
-        return bool(re.fullmatch(rf"(?<![\w]){expanded}(?![\w])", target))
+        out = []
+        for token_kind, value in _wildcard_tokens(normalize_text(payload)):
+            if token_kind == "qmark":
+                out.append(r"[^\s]")
+            elif token_kind == "star":
+                out.append(r"[^\s]*")
+            elif token_kind == "any":
+                out.append(r".*")
+            else:
+                lowered = value.lower()
+                out.append(_CONFUSABLE_CLASSES.get(lowered, re.escape(value)))
+        body = "".join(out)
+        return bool(re.fullmatch(rf"(?<![\w]){body}(?![\w])", target))
     # name, username, file, forward, inline and the pack types are matched
     # against the message's metadata rather than its text, by the caller.
     return False
@@ -292,13 +344,11 @@ def matches_metadata(trigger: str, message: Message) -> bool:
 
 
 def _match_pattern(pattern: str, value: str) -> bool:
-    if "?" in pattern or "*" in pattern:
-        return bool(re.search(_wildcard_pattern(normalize_text(pattern)), value))
-    return bool(
-        re.search(
-            r"(?<![\w])" + re.escape(normalize_text(pattern)) + r"(?![\w])", value
-        )
-    )
+    normalized = normalize_text(pattern)
+    body = _wildcard_pattern(normalized)
+    if _has_wildcard_modifier(normalized):
+        return bool(re.search(body, value))
+    return bool(re.search(r"(?<![\w])" + body + r"(?![\w])", value))
 
 
 def _file_match(pattern: str, filename: str) -> bool:
@@ -314,7 +364,7 @@ def _file_match(pattern: str, filename: str) -> bool:
 
 
 def _pack_match(message: Message, payload: str, kind: str) -> bool:
-    """Match a sticker or custom-emoji pack by its set name."""
+    """Match a sticker or custom-emoji pack by its set name or emoji id."""
     if payload.startswith("<>"):
         replied = message.reply_to_message
         if replied is None:
@@ -322,16 +372,27 @@ def _pack_match(message: Message, payload: str, kind: str) -> bool:
         message = replied
     if not payload or payload == "<>":
         return False
-    item = getattr(message, "sticker", None) or getattr(
-        message, "custom_emoji_id", None
-    )
-    if item is None:
-        return False
-    set_name = getattr(item, "set_name", None) or ""
-    emoji = getattr(item, "custom_emoji_id", None) if kind == "emojipack" else None
-    return bool(set_name and set_name.lower() == payload.lower()) or (
-        emoji and emoji == payload
-    )
+    wanted = payload.lower()
+
+    sticker = getattr(message, "sticker", None)
+    if sticker is not None:
+        set_name = (getattr(sticker, "set_name", None) or "").lower()
+        if set_name and set_name == wanted:
+            return True
+        emoji_id = getattr(sticker, "custom_emoji_id", None)
+        if emoji_id and str(emoji_id) == payload:
+            return True
+
+    for entity in (
+        *(getattr(message, "entities", None) or []),
+        *(getattr(message, "caption_entities", None) or []),
+    ):
+        emoji_id = getattr(entity, "custom_emoji_id", None)
+        if not emoji_id:
+            continue
+        if str(emoji_id) == payload:
+            return True
+    return False
 
 
 @on_message(*disableable(["blacklist", "blocklist"], admin_ok=True), chained=True)
@@ -399,6 +460,37 @@ async def add_blacklist(client, message: Message):
         else:
             chat_name = chat.title
 
+    reply = message.reply_to_message
+    reply_sticker = getattr(reply, "sticker", None) if reply else None
+    reply_set_name = (
+        (getattr(reply_sticker, "set_name", None) or "").strip()
+        if reply_sticker
+        else ""
+    )
+    reply_emoji_id = ""
+    if reply and not reply_set_name:
+        for entity in (
+            *(getattr(reply, "entities", None) or []),
+            *(getattr(reply, "caption_entities", None) or []),
+        ):
+            emoji_id = getattr(entity, "custom_emoji_id", None)
+            if emoji_id:
+                reply_emoji_id = str(emoji_id)
+                break
+
+    command_text = message.text or message.caption or ""
+    custom_emoji_ids = {}
+    for entity in (
+        *(message.entities or []),
+        *(message.caption_entities or []),
+    ):
+        emoji_id = getattr(entity, "custom_emoji_id", None)
+        if not emoji_id:
+            continue
+        key = command_text[entity.offset : entity.offset + entity.length]
+        if key:
+            custom_emoji_ids[key] = str(emoji_id)
+
     if len(words) > 1:
         text = words[1]
         to_blacklist = []
@@ -406,7 +498,19 @@ async def add_blacklist(client, message: Message):
         for line in text.split("\n"):
             items, reason, action, value = parse_add_arguments(line)
             for item in items:
-                trigger = item.strip().lower()
+                raw_trigger = item.strip()
+                trigger = raw_trigger.lower()
+                kind, payload = parse_trigger(raw_trigger)
+                if trigger in {"stickerpack:<>", "emojipack:<>"} and reply_set_name:
+                    trigger = f"stickerpack:{reply_set_name.lower()}"
+                elif trigger in {"stickerpack:<>", "emojipack:<>"} and reply_emoji_id:
+                    trigger = f"emojipack:{reply_emoji_id}"
+                elif (
+                    kind in ("stickerpack", "emojipack")
+                    and payload
+                    and payload in custom_emoji_ids
+                ):
+                    trigger = f"{kind}:{custom_emoji_ids[payload]}"
                 if not trigger or trigger in seen:
                     continue
                 seen.add(trigger)
@@ -433,6 +537,28 @@ async def add_blacklist(client, message: Message):
                 parse_mode=ParseMode.HTML,
             )
 
+    elif reply_set_name:
+        trigger = f"stickerpack:{reply_set_name.lower()}"
+        sql.add_to_blacklist(chat_id, trigger, "", "", "")
+        await send_message(
+            message,
+            "Added blacklist <code>{}</code> in chat: <b>{}</b>!".format(
+                html.escape(trigger),
+                html.escape(chat_name),
+            ),
+            parse_mode=ParseMode.HTML,
+        )
+    elif reply_emoji_id:
+        trigger = f"emojipack:{reply_emoji_id}"
+        sql.add_to_blacklist(chat_id, trigger, "", "", "")
+        await send_message(
+            message,
+            "Added blacklist <code>{}</code> in chat: <b>{}</b>!".format(
+                html.escape(trigger),
+                html.escape(chat_name),
+            ),
+            parse_mode=ParseMode.HTML,
+        )
     else:
         await send_message(
             message,

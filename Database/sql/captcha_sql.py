@@ -27,7 +27,7 @@ DEF_MUTE_TIME = 0  # 0 means stay muted until solved
 MIN_KICK_TIME = 5 * 60
 MAX_KICK_TIME = 24 * 60 * 60
 
-DEF_BUTTON_TEXT = "I'm not a bot"
+DEF_BUTTON_TEXT = "Click here to prove you're human"
 
 
 class CaptchaSettings(BASE):

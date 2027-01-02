@@ -23,15 +23,25 @@ from Mikobot import app as client
 from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.plugins.disable import disableable
-from Mikobot.plugins.helper_funcs.chat_status import check_admin, connection_status
+from Mikobot.plugins.helper_funcs.chat_status import (
+    check_admin,
+    connection_status,
+    is_user_admin,
+)
 from Mikobot.plugins.helper_funcs.misc import build_keyboard, revert_buttons
 from Mikobot.plugins.helper_funcs.msg_types import get_note_type, video_note_sender
 from Mikobot.plugins.helper_funcs.string_handling import (
     escape_invalid_curly_brackets,
     markdown_to_html,
 )
+from Mikobot.plugins.rules import rules_button
 from Mikobot.utils.consts import MessageLimit
-from Mikobot.utils.parser import escape_markdown, mention_markdown
+from Mikobot.utils.parser import (
+    escape_markdown,
+    extract_format_fillings,
+    extract_rules_filling,
+    mention_markdown,
+)
 
 from .cust_filters import MessageHandlerChecker
 
@@ -88,8 +98,27 @@ async def get(
             reply_id = message.reply_to_message.id
         else:
             reply_id = message.id
+
+        raw_value = note.value or ""
+        admin_only = "{admin}" in raw_value
+        force_private = "{private}" in raw_value and "{noprivate}" not in raw_value
+        force_chat = "{noprivate}" in raw_value
+        if force_private:
+            private = True
+        if force_chat:
+            private = False
+        if admin_only:
+            viewer = message.from_user
+            if not viewer or not await is_user_admin(chat, viewer.id):
+                return
+        raw_value = (
+            raw_value.replace("{admin}", "")
+            .replace("{noprivate}", "")
+            .replace("{private}", "")
+        )
+
         valid_format = escape_invalid_curly_brackets(
-            note.value,
+            raw_value,
             VALID_NOTE_FORMATTERS,
         )
         if valid_format:
@@ -169,27 +198,48 @@ async def get(
                 if in_pm
                 else (message.message_thread_id if chat.is_forum else None)
             )
-            formatted_text = text if no_format else markdown_to_html(text)
+            raw_send_text = text
+            raw_send_text, format_opts = extract_format_fillings(raw_send_text)
+            raw_send_text, wants_rules = extract_rules_filling(raw_send_text)
+            if wants_rules and not no_format:
+                rows = (
+                    list(keyboard.inline_keyboard) if keyboard.inline_keyboard else []
+                )
+                rows.append([rules_button(note_chat_id)])
+                keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
+            formatted_text = (
+                raw_send_text if no_format else markdown_to_html(raw_send_text)
+            )
             if note.msgtype in (sql.Types.BUTTON_TEXT, sql.Types.TEXT):
                 sent = await client.send_message(
                     chat_id,
                     formatted_text,
                     reply_parameters=reply_params,
                     parse_mode=parseMode,
-                    link_preview_options=LinkPreviewOptions(is_disabled=True),
+                    link_preview_options=LinkPreviewOptions(
+                        is_disabled=not format_opts["preview"]
+                    ),
                     reply_markup=keyboard,
                     message_thread_id=thread_id,
+                    disable_notification=format_opts["nonotif"],
+                    protect_content=format_opts["protect"],
                 )
             else:
+                send_kwargs = {
+                    "caption": formatted_text,
+                    "reply_parameters": reply_params,
+                    "parse_mode": parseMode,
+                    "reply_markup": keyboard,
+                    "message_thread_id": thread_id,
+                    "protect_content": format_opts["protect"],
+                    "disable_notification": format_opts["nonotif"],
+                }
+                if note.msgtype in (sql.Types.PHOTO, sql.Types.VIDEO):
+                    send_kwargs["has_spoiler"] = format_opts["mediaspoiler"]
                 sent = await ENUM_FUNC_MAP[note.msgtype](
                     chat_id,
                     note.file,
-                    caption=formatted_text,
-                    reply_parameters=reply_params,
-                    parse_mode=parseMode,
-                    link_preview_options=LinkPreviewOptions(is_disabled=True),
-                    reply_markup=keyboard,
-                    message_thread_id=thread_id,
+                    **send_kwargs,
                 )
             await _cleanup_note(sent)
 

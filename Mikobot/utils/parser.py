@@ -33,6 +33,33 @@ def mention_markdown(user_id: int, name: str) -> str:
     return f"[{escape_markdown(name)}](tg://user?id={user_id})"
 
 
+FORMAT_FILLINGS = ("preview", "nonotif", "protect", "mediaspoiler")
+
+
+def extract_format_fillings(text: str) -> tuple[str, dict[str, bool]]:
+    """Strip formatting control fillings and return send options.
+
+    The fillings are removed from text so they do not leak into messages.
+    """
+    text = text or ""
+    options = dict.fromkeys(FORMAT_FILLINGS, False)
+    for name in FORMAT_FILLINGS:
+        token = "{" + name + "}"
+        if token in text:
+            options[name] = True
+            text = text.replace(token, "")
+    return text.strip(), options
+
+
+def extract_rules_filling(text: str) -> tuple[str, bool]:
+    """Strip the {rules} filling and report whether it was present."""
+    text = text or ""
+    token = "{rules}"
+    if token in text:
+        return text.replace(token, "").strip(), True
+    return text, False
+
+
 def smart_format_to_html(text: str) -> str:
     """Convert mixed Markdown (V1, V2, Kurigram) and HTML into clean Telegram HTML."""
     if not text:

@@ -223,7 +223,9 @@ def test_afk_sql_smoke():
 
 
 def test_rules_sql_smoke():
+    from Database.sql import SESSION
     from Database.sql.rules_sql import (
+        Rules,
         get_rules,
         get_rules_button,
         migrate_chat,
@@ -234,6 +236,12 @@ def test_rules_sql_smoke():
     )
 
     chat = "900001002"
+    for cid in (chat, chat + "9"):
+        row = SESSION.get(Rules, str(cid))
+        if row:
+            SESSION.delete(row)
+    SESSION.commit()
+
     set_rules(chat, "be kind")
     assert get_rules(chat) == "be kind"
     set_rules_button(chat, "Rules")
@@ -243,11 +251,17 @@ def test_rules_sql_smoke():
     assert num_chats() >= 1
     migrate_chat(chat, chat + "9")
     assert get_rules(chat + "9") == "be kind"
-    set_rules(chat + "9", "")
+    for cid in (chat, chat + "9"):
+        row = SESSION.get(Rules, str(cid))
+        if row:
+            SESSION.delete(row)
+    SESSION.commit()
 
 
 def test_global_bans_sql_smoke():
+    from Database.sql import SESSION
     from Database.sql.global_bans_sql import (
+        GbanSettings,
         disable_gbans,
         does_chat_gban,
         enable_gbans,
@@ -262,6 +276,11 @@ def test_global_bans_sql_smoke():
 
     user = 900001003
     chat = "900001004"
+    for cid in (chat, chat + "9"):
+        row = SESSION.get(GbanSettings, str(cid))
+        if row:
+            SESSION.delete(row)
+    SESSION.commit()
     ungban_user(user)
     assert is_user_gbanned(user) is False
     gban_user(user, "spammer", "spam")
@@ -276,6 +295,11 @@ def test_global_bans_sql_smoke():
     assert does_chat_gban(chat) is False
     migrate_chat(chat, chat + "9")
     ungban_user(user)
+    for cid in (chat, chat + "9"):
+        row = SESSION.get(GbanSettings, str(cid))
+        if row:
+            SESSION.delete(row)
+    SESSION.commit()
     assert is_user_gbanned(user) is False
 
 
@@ -322,7 +346,9 @@ def test_whispers_sql_smoke():
 
 
 def test_anime_sql_smoke():
+    from Database.sql import SESSION
     from Database.sql.anime_sql import (
+        AnimeGroupSetting,
         add,
         command_disabled,
         exists,
@@ -343,6 +369,16 @@ def test_anime_sql_smoke():
 
     chat = 900001008
     user = 900001009
+    for cid in (str(chat), str(chat + 9)):
+        rows = (
+            SESSION.query(AnimeGroupSetting)
+            .filter(AnimeGroupSetting.chat_id == cid)
+            .all()
+        )
+        for row in rows:
+            SESSION.delete(row)
+    SESSION.commit()
+
     add("filler", chat)
     assert exists("filler", chat) is True
     toggle("filler", chat)
@@ -361,6 +397,15 @@ def test_anime_sql_smoke():
     _ = get_channel_owner(-999999999)
     assert command_disabled(chat, "nope") in (True, False)
     migrate_chat(chat, chat + 9)
+    for cid in (str(chat), str(chat + 9)):
+        rows = (
+            SESSION.query(AnimeGroupSetting)
+            .filter(AnimeGroupSetting.chat_id == cid)
+            .all()
+        )
+        for row in rows:
+            SESSION.delete(row)
+    SESSION.commit()
 
 
 # --- plugin pure-function smoke ---

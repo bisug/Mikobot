@@ -4,8 +4,11 @@
 import asyncio
 import contextlib
 import importlib
+import io
 import re
 import time
+import traceback
+from datetime import datetime, timezone
 from platform import python_version
 from random import choice
 
@@ -27,6 +30,7 @@ import Mikobot
 from Mikobot import (
     ACTIVITY_LOG,
     ALIVE_IMG,
+    EVENT_LOGS,
     OWNER_ID,
     SUPPORT_CHAT,
     StartTime,
@@ -37,7 +41,7 @@ from Mikobot import (
     send_booting_message,
 )
 from Mikobot.events import add_callback, add_message
-from Mikobot.logger import LOGGER
+from Mikobot.logger import LOGGER, _redact
 from Mikobot.plugins import ALL_MODULES
 from Mikobot.plugins.helper_funcs.chat_status import is_user_admin, sudo_plus
 from Mikobot.plugins.helper_funcs.misc import paginate_modules
@@ -947,11 +951,47 @@ async def error_callback(client, exception, handler, update, users, chats):
     """kurigram hands the error handler the exception and what it came from."""
     summary = _activity_summary(update)
     message = f"Update error [{summary}]: {exception}"
+    when = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    callback = getattr(handler, "callback", handler)
+    location = (
+        f"{getattr(callback, '__module__', '?')}."
+        f"{getattr(callback, '__qualname__', repr(callback))}"
+    )
+    tb = "".join(
+        traceback.format_exception(type(exception), exception, exception.__traceback__)
+    )
+    report = (
+        "Bot failure report\n"
+        f"Time affected: {when}\n"
+        f"Location: {location}\n"
+        f"Affected: {summary}\n"
+        f"Error: {type(exception).__name__}: {exception}\n\n"
+        f"Traceback:\n{tb}"
+    )
+    report = _redact(report)
 
     if isinstance(exception, (FloodWait, RPCError)):
         LOGGER.warning(message)
     else:
         LOGGER.error("Unhandled update error [%s]", summary, exc_info=exception)
+
+    if EVENT_LOGS:
+        try:
+            if len(report) <= 4000:
+                await client.send_message(EVENT_LOGS, f"```text\n{report}\n```")
+            else:
+                doc = io.BytesIO(report.encode("utf-8"))
+                doc.name = "failure-report.txt"
+                caption = _redact(
+                    "Bot failure report\n"
+                    f"Time affected: {when}\n"
+                    f"Location: {location}\n"
+                    f"Affected: {summary}\n"
+                    f"Error: {type(exception).__name__}: {exception}"
+                )[:1024]
+                await client.send_document(EVENT_LOGS, doc, caption=caption)
+        except Exception:
+            LOGGER.exception("Failed to send failure report to EVENT_LOGS")
 
     if isinstance(update, CallbackQuery):
         try:
@@ -1040,7 +1080,9 @@ if __name__ == "__main__":
         raise
     finally:
         try:
-            loop.run_until_complete(app.stop())
+            result = app.stop()
+            if asyncio.iscoroutine(result):
+                loop.run_until_complete(result)
         except Exception:
             LOGGER.exception("Failed to stop Kurigram client")
         try:

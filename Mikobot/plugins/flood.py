@@ -41,13 +41,11 @@ async def check_flood(client, message: Message):
         return ""
 
     timed = sql.get_flood_timer(chat.id) > 0
-    clear = sql.get_clearflood(chat.id)
     if timed:
         should_ban = sql.update_flood_timer(chat.id, user.id, message.id)
     else:
-        if clear:
-            sql.track_message(chat.id, user.id, message.id)
         should_ban = sql.update_flood(chat.id, user.id)
+        sql.track_message(chat.id, user.id, message.id)
     if not should_ban:
         return ""
 
@@ -109,13 +107,12 @@ async def check_flood(client, message: Message):
             execstrings = "MUTED"
             tag = "MUTED"
 
-        if timed or clear:
-            tracked = sql.take_flooded_messages(chat.id, user.id)
-            for message_id in tracked:
-                try:
-                    await client.delete_messages(chat.id, message_id)
-                except RPCError:
-                    continue
+        tracked = sql.take_flooded_messages(chat.id, user.id)
+        for message_id in tracked:
+            try:
+                await client.delete_messages(chat.id, message_id)
+            except RPCError:
+                continue
 
         sql.update_flood(chat.id, None)
         sql.clear_flood_state(chat.id, user.id)

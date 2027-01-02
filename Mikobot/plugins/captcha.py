@@ -15,6 +15,7 @@ left muted, since a bot will not get it right by chance.
 
 import asyncio
 import html
+import io
 import random
 import string
 import time
@@ -113,6 +114,28 @@ def _full_permissions() -> ChatPermissions:
     )
 
 
+def _math_options(answer: int) -> list[str]:
+    seen = {answer}
+    options: list[str] = []
+    candidates = [answer + delta for delta in (-3, -2, -1, 1, 2, 3, 4, -4, 5, -5)]
+    random.shuffle(candidates)
+    for value in candidates:
+        if value < 0 or value in seen:
+            continue
+        seen.add(value)
+        options.append(str(value))
+        if len(options) == OPTIONS_PER_CHALLENGE - 1:
+            break
+    while len(options) < OPTIONS_PER_CHALLENGE - 1:
+        value = answer + random.randint(6, 30)
+        if value in seen:
+            continue
+        seen.add(value)
+        options.append(str(value))
+    options.insert(random.randrange(len(options) + 1), str(answer))
+    return options
+
+
 def gen_math():
     """A small arithmetic question. Subtraction is ordered so it cannot be
     negative, and never asks for zero, which is the easiest thing to guess."""
@@ -124,10 +147,53 @@ def gen_math():
         a = random.randint(2, 12)
         b = random.randint(2, 12)
     answer = {"+": a + b, "-": a - b, "*": a * b}[op]
-    return f"{a} {op} {b}", str(answer)
+    return f"{a} {op} {b}", str(answer), _math_options(answer)
 
 
 OPTIONS_PER_CHALLENGE = 4
+
+
+def _render_captcha_image(text: str) -> io.BytesIO:
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+    width, height = 280, 100
+    image = Image.new("RGB", (width, height), (245, 245, 245))
+    draw = ImageDraw.Draw(image)
+    for _ in range(6):
+        draw.line(
+            [
+                (random.randint(0, width), random.randint(0, height)),
+                (random.randint(0, width), random.randint(0, height)),
+            ],
+            fill=(random.randint(120, 200),) * 3,
+            width=2,
+        )
+    try:
+        font = ImageFont.truetype("arial.ttf", 42)
+    except Exception:
+        font = ImageFont.load_default(42)
+    x = 20
+    for ch in text:
+        y = random.randint(16, 36)
+        ch_img = Image.new("RGBA", (60, 72), (0, 0, 0, 0))
+        ch_draw = ImageDraw.Draw(ch_img)
+        ch_draw.text((5, 5), ch, fill=(30, 30, 30), font=font)
+        ch_img = ch_img.rotate(
+            random.randint(-25, 25), expand=1, fillcolor=(0, 0, 0, 0)
+        )
+        image.paste(ch_img, (x, y), ch_img)
+        x += 38 if len(text) > 5 else 44
+    for _ in range(250):
+        draw.point(
+            (random.randint(0, width - 1), random.randint(0, height - 1)),
+            fill=(random.randint(80, 180),) * 3,
+        )
+    image = image.filter(ImageFilter.SMOOTH)
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    buf.name = "captcha.png"
+    buf.seek(0)
+    return buf
 
 
 def _neighbour(word: str) -> str:
@@ -331,10 +397,17 @@ async def on_join(client, message: Message) -> str:
 
 async def _button_prompt(message, member, settings) -> None:
     """Button mode: solved in the chat with one press."""
+    body = (
+        f"{mention_html(member.id, member.first_name)}\n"
+        f"You have been muted until you confirm you are human."
+    )
+    if settings["show_rules"]:
+        rules = await asyncio.to_thread(rules_sql.get_rules, message.chat.id)
+        if rules:
+            body += f"\n\n<b>Rules</b>\n{html.escape(rules)}"
     try:
         await message.reply_text(
-            f"{mention_html(member.id, member.first_name)}\n"
-            f"You have been muted until you confirm you are human.",
+            body,
             parse_mode=ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[
@@ -382,25 +455,23 @@ async def _send_private_challenge(user, chat_id, settings) -> bool:
     """Send the actual question. False when the user cannot be reached."""
     mode = settings["mode"]
     options = ()
+    photo = None
     if mode == sql.MODE_MATH:
-        question, answer = gen_math()
-        # A private message carries no group id. Ask for it so the answer
-        # cannot be matched to a challenge in another group.
-        body = (
-            f"<b>What is {question}?</b>\n\n"
-            f"Reply with <code>{chat_id} &lt;number&gt;</code>."
-        )
+        question, answer, options = gen_math()
+        body = f"<b>What is {question}?</b>"
     elif mode == sql.MODE_TEXT2:
         answer, options = gen_text2()
-        body = "<b>Which of these is a real word?</b>\n<i>Case matters.</i>"
+        body = "<b>Which word matches the picture?</b>\n<i>Case matters.</i>"
+        photo = _render_captcha_image(answer)
     else:
         answer, options = gen_text()
-        body = "<b>Which of these is a real word?</b>"
+        body = "<b>Which word matches the picture?</b>"
+        photo = _render_captcha_image(answer)
 
     _store_challenge(chat_id, user.id, answer, mode, options)
 
     keyboard = None
-    if mode in (sql.MODE_TEXT, sql.MODE_TEXT2):
+    if mode in (sql.MODE_MATH, sql.MODE_TEXT, sql.MODE_TEXT2):
         keyboard = InlineKeyboardMarkup(
             inline_keyboard=[
                 [
@@ -413,18 +484,43 @@ async def _send_private_challenge(user, chat_id, settings) -> bool:
             ]
         )
 
+    rules_text = ""
     if settings["show_rules"]:
         rules = await asyncio.to_thread(rules_sql.get_rules, chat_id)
         if rules:
-            body += f"\n\n<b>Rules</b>\n{html.escape(rules)}"
+            rules_text = f"\n\n<b>Rules</b>\n{html.escape(rules)}"
 
     try:
-        await client.send_message(
-            user.id,
-            body,
-            parse_mode=ParseMode.HTML,
-            reply_markup=keyboard,
-        )
+        if photo is not None:
+            caption = body + rules_text
+            if len(caption) > 1024:
+                await client.send_photo(
+                    user.id,
+                    photo=photo,
+                    caption=body,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=keyboard,
+                )
+                await client.send_message(
+                    user.id,
+                    rules_text.strip(),
+                    parse_mode=ParseMode.HTML,
+                )
+            else:
+                await client.send_photo(
+                    user.id,
+                    photo=photo,
+                    caption=caption,
+                    parse_mode=ParseMode.HTML,
+                    reply_markup=keyboard,
+                )
+        else:
+            await client.send_message(
+                user.id,
+                body + rules_text,
+                parse_mode=ParseMode.HTML,
+                reply_markup=keyboard,
+            )
     except RPCError:
         # No PM, no captcha: the user cannot pass, so do not leave them muted.
         await _fail(chat_id, user.id)
@@ -548,11 +644,18 @@ async def on_join_request(client, join_request: ChatJoinRequest) -> str:
         return ""
 
     _store_challenge(chat.id, user.id, "", settings["mode"])
+    body = (
+        f"You asked to join <b>{html.escape(chat.title or 'a group')}</b>."
+        f"\nPress the button to prove you are human, and you will be admitted."
+    )
+    if settings["show_rules"] and settings["mode"] == sql.MODE_BUTTON:
+        rules = await asyncio.to_thread(rules_sql.get_rules, chat.id)
+        if rules:
+            body += f"\n\n<b>Rules</b>\n{html.escape(rules)}"
     try:
         await client.send_message(
             user.id,
-            f"You asked to join <b>{html.escape(chat.title or 'a group')}</b>."
-            f"\nPress the button to prove you are human, and you will be admitted.",
+            body,
             parse_mode=ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[

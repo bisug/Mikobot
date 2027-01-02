@@ -60,10 +60,17 @@ from Mikobot.plugins.helper_funcs.misc import build_keyboard, revert_buttons
 from Mikobot.plugins.helper_funcs.msg_types import get_welcome_type, video_note_sender
 from Mikobot.plugins.helper_funcs.string_handling import escape_invalid_curly_brackets
 from Mikobot.plugins.log_channel import loggable
+from Mikobot.plugins.rules import rules_button
 from Mikobot.utils.can_restrict import can_restrict
 from Mikobot.utils.errors import is_reply_message_invalid
 from Mikobot.utils.jobs import job_queue
-from Mikobot.utils.parser import escape_markdown, mention_html, mention_markdown
+from Mikobot.utils.parser import (
+    escape_markdown,
+    extract_format_fillings,
+    extract_rules_filling,
+    mention_html,
+    mention_markdown,
+)
 
 VALID_WELCOME_FORMATTERS = [
     "first",
@@ -316,13 +323,36 @@ async def _should_clean(chat_id, message: Message) -> bool:
 async def send(source_message: Message, text: str, keyboard, backup_message):
     chat = source_message.chat
 
+    text, format_opts = extract_format_fillings(text or "")
+    text, wants_rules = extract_rules_filling(text)
+    backup_message, _ = extract_format_fillings(backup_message or "")
+    backup_message, _ = extract_rules_filling(backup_message)
+
+    if wants_rules:
+        rules_btn = rules_button(chat.id)
+        if keyboard and getattr(keyboard, "inline_keyboard", None):
+            merged = list(keyboard.inline_keyboard)
+            merged.append([rules_btn])
+            keyboard = InlineKeyboardMarkup(inline_keyboard=merged)
+        else:
+            keyboard = InlineKeyboardMarkup(inline_keyboard=[[rules_btn]])
+
     async def _send_backup(text: str):
         try:
             return await client.send_message(
-                chat.id, text, parse_mode=ParseMode.MARKDOWN
+                chat.id,
+                text,
+                parse_mode=ParseMode.MARKDOWN,
+                disable_notification=format_opts["nonotif"],
+                protect_content=format_opts["protect"],
             )
         except RPCError:
-            return await source_message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
+            return await source_message.reply_text(
+                text,
+                parse_mode=ParseMode.MARKDOWN,
+                disable_notification=format_opts["nonotif"],
+                protect_content=format_opts["protect"],
+            )
 
     cleanserv = await _should_clean(chat.id, source_message)
     if cleanserv:
@@ -343,12 +373,22 @@ async def send(source_message: Message, text: str, keyboard, backup_message):
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
                 message_thread_id=thread,
+                link_preview_options=LinkPreviewOptions(
+                    is_disabled=not format_opts["preview"]
+                ),
+                disable_notification=format_opts["nonotif"],
+                protect_content=format_opts["protect"],
             )
         except RPCError:
             msg = await source_message.reply_text(
                 text,
                 parse_mode=ParseMode.HTML,
                 reply_markup=keyboard,
+                link_preview_options=LinkPreviewOptions(
+                    is_disabled=not format_opts["preview"]
+                ),
+                disable_notification=format_opts["nonotif"],
+                protect_content=format_opts["protect"],
             )
     except RPCError as excp:
         err_str = str(getattr(excp, "message", None) or excp).lower()
@@ -536,6 +576,8 @@ async def new_member(client, message: Message):
                         cust_welcome = random.choice(
                             sql.DEFAULT_WELCOME_MESSAGES,
                         ).format(first=escape_markdown(first_name))
+                    elif "%%%" in cust_welcome:
+                        cust_welcome = random.choice(cust_welcome.split("%%%"))
 
                     if new_mem.last_name:
                         fullname = escape_markdown(
@@ -686,15 +728,30 @@ async def new_member(client, message: Message):
 
         if welcome_bool:
             if media_wel:
+                caption, format_opts = extract_format_fillings(res or "")
+                caption, wants_rules = extract_rules_filling(caption)
+                kb = keyboard
+                if wants_rules:
+                    btn = rules_button(chat.id)
+                    rows = list(kb.inline_keyboard) if kb and kb.inline_keyboard else []
+                    rows.append([btn])
+                    kb = InlineKeyboardMarkup(inline_keyboard=rows)
+                common = {
+                    "caption": caption,
+                    "reply_markup": kb,
+                    "reply_parameters": (
+                        ReplyParameters(message_id=reply) if reply else None
+                    ),
+                    "parse_mode": ParseMode.MARKDOWN,
+                    "protect_content": format_opts["protect"],
+                    "disable_notification": format_opts["nonotif"],
+                }
+                if welc_type in (sql.Types.PHOTO.value, sql.Types.VIDEO.value):
+                    common["has_spoiler"] = format_opts["mediaspoiler"]
                 sent = await ENUM_FUNC_MAP[welc_type](
                     chat.id,
                     cust_content,
-                    caption=res,
-                    reply_markup=keyboard,
-                    reply_parameters=(
-                        ReplyParameters(message_id=reply) if reply else None
-                    ),
-                    parse_mode=ParseMode.MARKDOWN,
+                    **common,
                 )
             else:
                 sent = await send(message, res, keyboard, backup_message)
@@ -826,6 +883,8 @@ async def left_member(client, message: Message):
                     cust_goodbye = random.choice(sql.DEFAULT_GOODBYE_MESSAGES).format(
                         first=first_name,
                     )
+                elif "%%%" in cust_goodbye:
+                    cust_goodbye = random.choice(cust_goodbye.split("%%%"))
                 if left_mem.last_name:
                     fullname = "{} {}".format(first_name, left_mem.last_name)
                 else:
@@ -905,13 +964,32 @@ async def welcome(client, message: Message):
             else:
                 keyb = build_keyboard(buttons)
                 keyboard = InlineKeyboardMarkup(inline_keyboard=keyb)
+                caption, format_opts = extract_format_fillings(welcome_m or "")
+                caption, wants_rules = extract_rules_filling(caption)
+                if wants_rules:
+                    rows = (
+                        list(keyboard.inline_keyboard)
+                        if keyboard.inline_keyboard
+                        else []
+                    )
+                    rows.append([rules_button(chat.id)])
+                    keyboard = InlineKeyboardMarkup(inline_keyboard=rows)
+                send_kwargs = {
+                    "caption": caption,
+                    "reply_markup": keyboard,
+                    "parse_mode": ParseMode.MARKDOWN,
+                    "link_preview_options": LinkPreviewOptions(
+                        is_disabled=not format_opts["preview"]
+                    ),
+                    "protect_content": format_opts["protect"],
+                    "disable_notification": format_opts["nonotif"],
+                }
+                if welcome_type in (sql.Types.PHOTO.value, sql.Types.VIDEO.value):
+                    send_kwargs["has_spoiler"] = format_opts["mediaspoiler"]
                 await ENUM_FUNC_MAP[welcome_type](
                     chat.id,
                     cust_content,
-                    caption=welcome_m,
-                    reply_markup=keyboard,
-                    parse_mode=ParseMode.MARKDOWN,
-                    link_preview_options=LinkPreviewOptions(is_disabled=True),
+                    **send_kwargs,
                 )
 
     elif len(args) >= 1:
@@ -950,24 +1028,23 @@ async def goodbye(client, message: Message):
             parse_mode=ParseMode.MARKDOWN,
         )
 
-        if goodbye_type == sql.Types.BUTTON_TEXT:
+        if goodbye_type in (sql.Types.BUTTON_TEXT, sql.Types.TEXT):
             buttons = await asyncio.to_thread(sql.get_gdbye_buttons, chat.id)
             if noformat:
                 goodbye_m += revert_buttons(buttons)
                 await message.reply_text(goodbye_m)
-
             else:
                 keyb = build_keyboard(buttons)
                 keyboard = InlineKeyboardMarkup(inline_keyboard=keyb)
                 await send(message, goodbye_m, keyboard, sql.DEFAULT_GOODBYE)
-
         else:
             if noformat:
                 await ENUM_FUNC_MAP[goodbye_type](chat.id, goodbye_m)
-
             else:
                 await ENUM_FUNC_MAP[goodbye_type](
-                    chat.id, goodbye_m, parse_mode=ParseMode.MARKDOWN
+                    chat.id,
+                    goodbye_m,
+                    parse_mode=ParseMode.MARKDOWN,
                 )
 
     elif len(args) >= 1:
@@ -1410,12 +1487,30 @@ async def user_button(client, query: CallbackQuery):
             )
         if member_dict["should_welc"]:
             if member_dict["media_wel"]:
+                caption, format_opts = extract_format_fillings(member_dict["res"] or "")
+                caption, wants_rules = extract_rules_filling(caption)
+                kb = member_dict["keyboard"]
+                if wants_rules:
+                    btn = rules_button(member_dict["chat_id"])
+                    rows = list(kb.inline_keyboard) if kb and kb.inline_keyboard else []
+                    rows.append([btn])
+                    kb = InlineKeyboardMarkup(inline_keyboard=rows)
+                common = {
+                    "caption": caption,
+                    "reply_markup": kb,
+                    "parse_mode": ParseMode.MARKDOWN,
+                    "protect_content": format_opts["protect"],
+                    "disable_notification": format_opts["nonotif"],
+                }
+                if member_dict["welc_type"] in (
+                    sql.Types.PHOTO.value,
+                    sql.Types.VIDEO.value,
+                ):
+                    common["has_spoiler"] = format_opts["mediaspoiler"]
                 sent = await ENUM_FUNC_MAP[member_dict["welc_type"]](
                     member_dict["chat_id"],
                     member_dict["cust_content"],
-                    caption=member_dict["res"],
-                    reply_markup=member_dict["keyboard"],
-                    parse_mode=ParseMode.MARKDOWN,
+                    **common,
                 )
             else:
                 sent = await send(

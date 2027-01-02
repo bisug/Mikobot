@@ -133,10 +133,15 @@ async def schedule_cleanup(message, kind):
     types = await _selection(message.chat.id, CLEAN_MESSAGE_KEY)
     if "all" not in types and kind not in types:
         return
-    try:
-        await message.delete()
-    except RPCError:
-        pass
+
+    async def _delete_later():
+        await asyncio.sleep(300)
+        try:
+            await message.delete()
+        except RPCError:
+            pass
+
+    asyncio.create_task(_delete_later())
 
 
 @on_message(filters.command("cleancommand"), chained=True)
@@ -172,7 +177,14 @@ async def keep_command(client, message: Message):
 async def clean_command_types(client, message: Message):
     types = await _selection(message.chat.id, CLEAN_COMMAND_KEY)
     listing = ", ".join(sorted(types)) if types else "nothing"
-    await message.reply_text(f"Currently cleaning: {listing}.")
+    await message.reply_text(
+        "Available command types:\n"
+        "- all: all command messages\n"
+        "- admin: admin commands\n"
+        "- user: user commands\n"
+        "- other: unrecognized commands or commands for other bots\n\n"
+        f"Currently cleaning: {listing}."
+    )
 
 
 @on_message(filters.command("cleanmsg"), chained=True)
@@ -208,18 +220,84 @@ async def keep_msg(client, message: Message):
 async def clean_msg_types(client, message: Message):
     types = await _selection(message.chat.id, CLEAN_MESSAGE_KEY)
     listing = ", ".join(sorted(types)) if types else "nothing"
-    await message.reply_text(f"Currently cleaning replies from: {listing}.")
+    await message.reply_text(
+        "Available clean message types:\n"
+        "- all: all supported bot reply messages\n"
+        "- action: action messages (ban, mute, kick, unban, unmute)\n"
+        "- filter: filter replies\n"
+        "- note: note replies\n\n"
+        f"Currently cleaning replies from: {listing}."
+    )
 
 
-async def _command_kind(message):
-    if not getattr(message, "command", None):
+_KNOWN_COMMANDS: frozenset[str] | None = None
+
+
+def _collect_filter_commands(filter_obj):
+    commands = set()
+    names = getattr(filter_obj, "commands", None)
+    if names:
+        commands.update(str(command).lower() for command in names)
+    for attr in ("base", "other"):
+        child = getattr(filter_obj, attr, None)
+        if child is not None and child is not filter_obj:
+            commands.update(_collect_filter_commands(child))
+    return commands
+
+
+def _known_commands():
+    global _KNOWN_COMMANDS
+    if _KNOWN_COMMANDS is None:
+        from Mikobot.events import registry
+
+        names = set()
+        for registration in registry.messages:
+            for handler_filter in registration.filters:
+                names.update(_collect_filter_commands(handler_filter))
+        _KNOWN_COMMANDS = frozenset(names)
+    return _KNOWN_COMMANDS
+
+
+def _command_target(message):
+    text = (
+        getattr(message, "text", None) or getattr(message, "caption", None) or ""
+    ).lstrip()
+    if not text or text[:1] not in {"/", "!", ".", "$", "*", "+", "-"}:
         return None
-    user = getattr(message, "from_user", None)
-    if not user or getattr(user, "is_bot", False):
+    first = text.split(None, 1)[0][1:]
+    if "@" not in first:
+        return None
+    return first.rsplit("@", 1)[1].lower() or None
+
+
+async def _command_kind(message, client=None):
+    command = getattr(message, "command", None)
+    if not command:
+        return None
+
+    target = _command_target(message)
+    if target:
+        me = getattr(getattr(client, "me", None), "username", None)
+        if me and target != me.lower():
+            return "other"
+
+    name = str(command[0]).lower()
+    if name not in _known_commands():
         return "other"
-    if await is_user_admin(message.chat, user.id):
+
+    user = getattr(message, "from_user", None)
+    if user and not getattr(user, "is_bot", False):
+        if await is_user_admin(message.chat, user.id):
+            return "admin"
+        return "user"
+
+    sender_chat = getattr(message, "sender_chat", None)
+    chat = getattr(message, "chat", None)
+    if sender_chat and chat and sender_chat.id == chat.id:
+        # Anonymous group admin posts as the chat itself.
         return "admin"
-    return "user"
+
+    return "other"
 
 
 async def _delete_command(message):
@@ -236,7 +314,7 @@ async def clean_command_messages(client, message: Message):
     types = await _selection(message.chat.id, CLEAN_COMMAND_KEY)
     if not types:
         return
-    kind = await _command_kind(message)
+    kind = await _command_kind(message, client)
     if kind is None or (kind not in types and "all" not in types):
         return
     asyncio.create_task(_delete_command(message))

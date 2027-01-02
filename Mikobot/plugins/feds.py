@@ -1,6 +1,7 @@
 import ast
 import asyncio
 import csv
+import html
 import json
 import re
 import time
@@ -18,6 +19,7 @@ from pyrogram.enums import (
 from pyrogram.errors import RPCError
 from pyrogram.types import (
     CallbackQuery,
+    ChatMemberUpdated,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     Message,
@@ -32,6 +34,7 @@ from Mikobot import (
     OWNER_ID,
     SUDO_USERS,
     SUPPORT_CHAT,
+    app,
     chat_data,
 )
 from Mikobot.events import on_callback, on_message
@@ -193,8 +196,15 @@ async def del_fed(client, message: Message):
             await message.reply_text("Only federation owners can do this!")
             return
     else:
-        await message.reply_text("What should I delete?")
-        return
+        owned = sql.get_user_owner_fed_full(user.id)
+        if not owned:
+            await message.reply_text("You do not own a federation.")
+            return
+        fed_id = owned[0]["fed_id"]
+        getinfo = sql.get_fed_info(fed_id)
+        if getinfo is False:
+            await message.reply_text("This federation does not exist.")
+            return
 
     if is_user_fed_owner(fed_id, user.id) is False:
         await message.reply_text("Only federation owners can do this!")
@@ -229,14 +239,24 @@ async def del_fed(client, message: Message):
 async def rename_fed(client, message: Message):
     user = message.from_user
     msg = message
-    args = msg.text.split(None, 2)
+    raw = msg.text.split(None, 1)
+    if len(raw) < 2 or not raw[1].strip():
+        return await msg.reply_text("Usage: /renamefed <newname>")
 
-    if len(args) < 3:
-        return await msg.reply_text("Usage: /renamefed <fed_id> <newname>")
+    rest = raw[1].strip()
+    parts = rest.split(None, 1)
 
-    fed_id, newname = args[1], args[2]
+    # Support both /renamefed <fed_id> <newname> and /renamefed <newname>.
+    if len(parts) == 2 and sql.get_fed_info(parts[0]):
+        fed_id, newname = parts[0], parts[1].strip()
+    else:
+        owned = sql.get_user_owner_fed_full(user.id)
+        if not owned:
+            return await msg.reply_text("You do not own a federation.")
+        fed_id = owned[0]["fed_id"]
+        newname = rest
+
     verify_fed = sql.get_fed_info(fed_id)
-
     if not verify_fed:
         return await msg.reply_text("That federation does not exist.")
 
@@ -319,7 +339,7 @@ async def join_fed(client, message: Message):
             return
 
         get_fedlog = await sql.get_fed_log(args[0])
-        if not quiet and get_fedlog:
+        if get_fedlog:
             if ast.literal_eval(get_fedlog):
                 await _notify(
                     client,
@@ -338,6 +358,8 @@ async def join_fed(client, message: Message):
             await message.reply_text(
                 "This group has joined the federation: {}!".format(getfed["fname"]),
             )
+    else:
+        await message.reply_text("Please enter a federation ID.")
 
 
 @on_message(filters.command("leavefed"), chained=True)
@@ -366,7 +388,7 @@ async def leave_fed(client, message: Message):
     if getuser == ChatMemberStatus.OWNER or user.id in SUDO_USERS:
         if sql.chat_leave_fed(chat.id) is True:
             get_fedlog = await sql.get_fed_log(fed_id)
-            if not quiet and get_fedlog:
+            if get_fedlog:
                 if ast.literal_eval(get_fedlog):
                     await _notify(
                         client,
@@ -621,21 +643,33 @@ async def fed_info(client, message: Message):
     if args:
         fed_id = args[0]
         info = sql.get_fed_info(fed_id)
+        if not info:
+            await send_message(message, "This federation does not exist.")
+            return
     else:
         if chat.type == ChatType.PRIVATE:
-            await send_message(
-                message,
-                "You need to provide me a fedid to check fedinfo in my pm.",
-            )
-            return
-        fed_id = sql.get_fed_id(chat.id)
-        if not fed_id:
-            await send_message(
-                message,
-                "This group is not in any federation!",
-            )
-            return
-        info = sql.get_fed_info(fed_id)
+            owned = sql.get_user_owner_fed_full(user.id)
+            if not owned:
+                await send_message(
+                    message,
+                    "You need to provide a fedid to check fedinfo in PM.",
+                )
+                return
+            fed_id = owned[0]["fed_id"]
+            info = sql.get_fed_info(fed_id)
+        else:
+            fed_id = sql.get_fed_id(chat.id)
+            if not fed_id:
+                await send_message(
+                    message,
+                    "This group is not in any federation!",
+                )
+                return
+            info = sql.get_fed_info(fed_id)
+
+    if not info:
+        await send_message(message, "This federation does not exist.")
+        return
 
     if is_user_fed_admin(fed_id, user.id) is False:
         await message.reply_text("Only a federation admin can do this!")
@@ -648,10 +682,6 @@ async def fed_info(client, message: Message):
         owner_name = owner.first_name
     FEDADMIN = sql.all_fed_users(fed_id)
     TotalAdminFed = len(FEDADMIN)
-
-    user = message.from_user
-    chat = message.chat
-    info = sql.get_fed_info(fed_id)
 
     text = "<b>Federation Information:</b>"
     text += "\nFedID: <code>{}</code>".format(fed_id)
@@ -670,29 +700,36 @@ async def fed_info(client, message: Message):
 
 @on_message(filters.command("fedadmins"), chained=True)
 async def fed_admin(client, message: Message):
+    args = message.command[1:] if len(message.command) > 1 else []
     chat = message.chat
     user = message.from_user
 
-    if chat.type == ChatType.PRIVATE:
-        await send_message(
-            message,
-            "This command works only in groups, not in PM.",
-        )
-        return
+    if args:
+        fed_id = args[0]
+        info = sql.get_fed_info(fed_id)
+        if not info:
+            await message.reply_text("This federation does not exist.")
+            return
+    else:
+        if chat.type == ChatType.PRIVATE:
+            await send_message(
+                message,
+                "This command works only in groups, not in PM.",
+            )
+            return
+        fed_id = sql.get_fed_id(chat.id)
+        if not fed_id:
+            await message.reply_text("This group is not in any federation!")
+            return
+        info = sql.get_fed_info(fed_id)
 
-    fed_id = sql.get_fed_id(chat.id)
-
-    if not fed_id:
-        await message.reply_text("This group is not in any federation!")
+    if not info:
+        await message.reply_text("This federation does not exist.")
         return
 
     if is_user_fed_admin(fed_id, user.id) is False:
         await message.reply_text("Only federation admins can do this!")
         return
-
-    user = message.from_user
-    chat = message.chat
-    info = sql.get_fed_info(fed_id)
 
     text = "<b>Federation Admin {}:</b>\n\n".format(info["fname"])
     text += "Owner:\n"
@@ -709,8 +746,8 @@ async def fed_admin(client, message: Message):
     else:
         text += "\n🔱 Admin:\n"
         for x in members:
-            user = await client.get_chat(x)
-            text += " • {}\n".format(mention_html(user.id, user.first_name))
+            member = await client.get_chat(x)
+            text += " • {}\n".format(mention_html(member.id, member.first_name))
 
     await message.reply_text(text, parse_mode=ParseMode.HTML)
 
@@ -722,19 +759,21 @@ async def fed_ban(client, message: Message):
     user = message.from_user
 
     if chat.type == ChatType.PRIVATE:
-        await send_message(
-            message,
-            "This command works only in groups, not in PM.",
-        )
-        return
-
-    fed_id = sql.get_fed_id(chat.id)
-
-    if not fed_id:
-        await message.reply_text(
-            "This group is not a part of any federation!",
-        )
-        return
+        owned = sql.get_user_owner_fed_full(user.id)
+        if not owned:
+            await send_message(
+                message,
+                "You do not own a federation. Federation bans from PM apply to the federation you own.",
+            )
+            return
+        fed_id = owned[0]["fed_id"]
+    else:
+        fed_id = sql.get_fed_id(chat.id)
+        if not fed_id:
+            await message.reply_text(
+                "This group is not a part of any federation!",
+            )
+            return
 
     info = sql.get_fed_info(fed_id)
     getfednotif = sql.user_feds_report(info["owner"])
@@ -1030,19 +1069,21 @@ async def unfban(client, message: Message):
     user = message.from_user
 
     if chat.type == ChatType.PRIVATE:
-        await send_message(
-            message,
-            "This command works only in groups, not in PM.",
-        )
-        return
-
-    fed_id = sql.get_fed_id(chat.id)
-
-    if not fed_id:
-        await message.reply_text(
-            "This group is not a part of any federation!",
-        )
-        return
+        owned = sql.get_user_owner_fed_full(user.id)
+        if not owned:
+            await send_message(
+                message,
+                "You do not own a federation. Federation unbans from PM apply to the federation you own.",
+            )
+            return
+        fed_id = owned[0]["fed_id"]
+    else:
+        fed_id = sql.get_fed_id(chat.id)
+        if not fed_id:
+            await message.reply_text(
+                "This group is not a part of any federation!",
+            )
+            return
 
     info = sql.get_fed_info(fed_id)
     getfednotif = sql.user_feds_report(info["owner"])
@@ -1735,13 +1776,19 @@ async def fed_import_bans(client, message: Message):
                     continue
                 try:
                     import_userid = int(data["user_id"])  # Make sure it int
-                    import_firstname = str(data["first_name"])
-                    import_lastname = str(data["last_name"])
-                    import_username = str(data["user_name"])
-                    import_reason = str(data["reason"])
-                except KeyError, ValueError:
+                except KeyError, ValueError, TypeError:
                     failed += 1
                     continue
+                import_firstname = str(
+                    data.get("first_name") or data.get("firstname") or ""
+                )
+                import_lastname = str(
+                    data.get("last_name") or data.get("lastname") or ""
+                )
+                import_username = str(
+                    data.get("user_name") or data.get("username") or ""
+                )
+                import_reason = str(data.get("reason") or "")
                 if int(import_userid) == client.me.id:
                     failed += 1
                     continue
@@ -1812,16 +1859,89 @@ async def fed_import_bans(client, message: Message):
             downloaded.seek(0)
             csv_text = downloaded.read().decode("utf8")
             reader = csv.reader(csv_text.splitlines())
+            first_row = True
             for data in reader:
+                if not data:
+                    continue
+                if first_row:
+                    first_row = False
+                    header = [str(col).strip().lower() for col in data]
+                    if "id" in header or "user_id" in header:
+                        # Header row; use named columns when present.
+                        col_index = {name: idx for idx, name in enumerate(header)}
+
+                        def _col(row, *names, _col_index=col_index):
+                            for name in names:
+                                idx = _col_index.get(name)
+                                if idx is not None and idx < len(row):
+                                    return str(row[idx])
+                            return ""
+
+                        for row in reader:
+                            if not row:
+                                continue
+                            try:
+                                import_userid = int(
+                                    str(
+                                        row[
+                                            col_index.get(
+                                                "id", col_index.get("user_id", 0)
+                                            )
+                                        ]
+                                    ).strip()
+                                )
+                            except IndexError, ValueError, TypeError:
+                                failed += 1
+                                continue
+                            import_firstname = _col(row, "firstname", "first_name")
+                            import_lastname = _col(row, "lastname", "last_name")
+                            import_username = _col(row, "username", "user_name")
+                            import_reason = _col(row, "reason")
+                            if int(import_userid) == client.me.id:
+                                failed += 1
+                                continue
+                            if is_user_fed_owner(fed_id, import_userid) is True:
+                                failed += 1
+                                continue
+                            if is_user_fed_admin(fed_id, import_userid) is True:
+                                failed += 1
+                                continue
+                            if str(import_userid) == str(OWNER_ID):
+                                failed += 1
+                                continue
+                            if int(import_userid) in SUDO_USERS:
+                                failed += 1
+                                continue
+                            multi_fed_id.append(fed_id)
+                            multi_import_userid.append(str(import_userid))
+                            multi_import_firstname.append(import_firstname)
+                            multi_import_lastname.append(import_lastname)
+                            multi_import_username.append(import_username)
+                            multi_import_reason.append(import_reason)
+                            success += 1
+                        break
+                    # No header: fall through to positional parsing of this row.
                 try:
-                    import_userid = int(data[0])  # Make sure it int
+                    import_userid = int(str(data[0]).strip())  # Make sure it int
+                except IndexError, ValueError, TypeError:
+                    failed += 1
+                    continue
+                if len(data) >= 5:
                     import_firstname = str(data[1])
                     import_lastname = str(data[2])
                     import_username = str(data[3])
                     import_reason = str(data[4])
-                except IndexError, ValueError:
-                    failed += 1
-                    continue
+                elif len(data) >= 2:
+                    # Minimal format: id,reason
+                    import_firstname = ""
+                    import_lastname = ""
+                    import_username = ""
+                    import_reason = str(data[1])
+                else:
+                    import_firstname = ""
+                    import_lastname = ""
+                    import_username = ""
+                    import_reason = ""
                 if int(import_userid) == client.me.id:
                     failed += 1
                     continue
@@ -1887,6 +2007,11 @@ async def fed_import_bans(client, message: Message):
             await send_message(message, "This file is not supported.")
             return
         await send_message(message, text)
+    else:
+        await send_message(
+            message,
+            "Reply to a .csv or .json federation ban list to import it.",
+        )
 
 
 @on_callback(filters.regex(r"^rmfed_"), chained=True)
@@ -1936,18 +2061,80 @@ async def del_fed_button(client, query: CallbackQuery):
         )
 
 
+@on_callback(filters.regex(r"^fedlogset_"), chained=True)
+async def fed_log_set_button(client, query: CallbackQuery):
+    fed_id = query.data.removeprefix("fedlogset_")
+    fedinfo = sql.get_fed_info(fed_id)
+    if not fedinfo:
+        await query.answer("This federation no longer exists.", show_alert=True)
+        return
+    if not is_user_fed_owner(fed_id, query.from_user.id):
+        await query.answer(
+            "Only the federation owner can confirm this.", show_alert=True
+        )
+        return
+    chat = query.message.chat
+    setlog = sql.set_fed_log(fed_id, chat.id)
+    if setlog:
+        await query.answer("Federation log set.", show_alert=True)
+        await query.message.edit_text(
+            "Federation log `{}` has been set to {}.".format(
+                fedinfo["fname"], chat.title or "this channel"
+            ),
+            parse_mode=ParseMode.MARKDOWN,
+        )
+    else:
+        await query.answer("Could not set federation log.", show_alert=True)
+
+
+@on_callback(filters.regex(r"^fedlogunset_"), chained=True)
+async def fed_log_unset_button(client, query: CallbackQuery):
+    fed_id = query.data.removeprefix("fedlogunset_")
+    fedinfo = sql.get_fed_info(fed_id)
+    if not fedinfo:
+        await query.answer("This federation no longer exists.", show_alert=True)
+        return
+    if not is_user_fed_owner(fed_id, query.from_user.id):
+        await query.answer(
+            "Only the federation owner can confirm this.", show_alert=True
+        )
+        return
+    chat = query.message.chat
+    setlog = sql.set_fed_log(fed_id, None)
+    if setlog:
+        await query.answer("Federation log unset.", show_alert=True)
+        await query.message.edit_text(
+            "Federation log `{}` has been revoked on {}.".format(
+                fedinfo["fname"], chat.title or "this channel"
+            ),
+            parse_mode=ParseMode.MARKDOWN,
+        )
+    else:
+        await query.answer("Could not unset federation log.", show_alert=True)
+
+
 @on_message(*disableable("fedstat"), chained=True)
 async def fed_stat_user(client, message: Message):
     args = message.command[1:] if len(message.command) > 1 else []
     msg = message
 
-    if len(args) >= 2 and args[0].isdigit():
-        user_id = int(args[0])
+    if msg.reply_to_message and len(args) == 1:
+        replied_user = msg.reply_to_message.from_user
+        user_id = replied_user.id if replied_user else None
+        fed_id = args[0]
+    elif len(args) >= 2:
+        user_id = await extract_user(msg, [args[0]])
+        if user_id is None and args[0].lstrip("-").isdigit():
+            user_id = int(args[0])
         fed_id = args[1]
+    elif len(args) == 1:
+        # Single arg: user (id/username/mention) for full fedban list.
+        user_id = await extract_user(msg, args)
+        if user_id is None and args[0].lstrip("-").isdigit():
+            user_id = int(args[0])
+        fed_id = None
     else:
-        user_id = await extract_user(msg, args) or (
-            msg.from_user.id if msg.from_user else None
-        )
+        user_id = msg.from_user.id if msg.from_user else None
         fed_id = None
 
     if not user_id:
@@ -2043,31 +2230,62 @@ async def set_fed_log(client, message: Message):
         return
 
     if args:
-        fedinfo = sql.get_fed_info(args[0])
+        fed_id = args[0]
+        fedinfo = sql.get_fed_info(fed_id)
         if not fedinfo:
             await send_message(message, "This Federation does not exist!")
             return
-        isowner = is_user_fed_owner(args[0], user.id)
-        if not isowner:
+    else:
+        if chat.type == ChatType.CHANNEL:
             await send_message(
                 message,
-                "Only federation creator can set federation logs.",
+                "To set a federation log in a channel, use /setfedlog <FedID>.",
             )
             return
-        setlog = sql.set_fed_log(args[0], chat.id)
-        if setlog:
-            await send_message(
-                message,
-                "Federation log `{}` has been set to {}".format(
-                    fedinfo["fname"],
-                    chat.title,
-                ),
-                parse_mode=ParseMode.MARKDOWN,
-            )
-    else:
+        owned = sql.get_user_owner_fed_full(user.id)
+        if not owned:
+            await send_message(message, "You do not own a federation.")
+            return
+        fed_id = owned[0]["fed_id"]
+        fedinfo = sql.get_fed_info(fed_id)
+
+    isowner = is_user_fed_owner(fed_id, user.id)
+    if not isowner:
         await send_message(
             message,
-            "You have not provided your federated ID!",
+            "Only federation creator can set federation logs.",
+        )
+        return
+
+    if chat.type == ChatType.CHANNEL:
+        await send_message(
+            message,
+            "Click the button below to confirm you are the owner of federation `{}` and set this channel as its log.".format(
+                fedinfo["fname"]
+            ),
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [
+                        InlineKeyboardButton(
+                            text="Confirm federation log",
+                            callback_data=f"fedlogset_{fed_id}",
+                        )
+                    ]
+                ]
+            ),
+        )
+        return
+
+    setlog = sql.set_fed_log(fed_id, chat.id)
+    if setlog:
+        await send_message(
+            message,
+            "Federation log `{}` has been set to {}".format(
+                fedinfo["fname"],
+                chat.title,
+            ),
+            parse_mode=ParseMode.MARKDOWN,
         )
 
 
@@ -2077,39 +2295,64 @@ async def unset_fed_log(client, message: Message):
     chat = message.chat
     user = message.from_user
 
-    if chat.type == ChatType.PRIVATE:
-        await send_message(
-            message,
-            "This command works only in groups, not in PM.",
-        )
-        return
-
     if args:
-        fedinfo = sql.get_fed_info(args[0])
+        fed_id = args[0]
+        fedinfo = sql.get_fed_info(fed_id)
         if not fedinfo:
             await send_message(message, "This Federation does not exist!")
             return
-        isowner = is_user_fed_owner(args[0], user.id)
-        if not isowner:
+    else:
+        if chat.type == ChatType.CHANNEL:
             await send_message(
                 message,
-                "Only federation creator can set federation logs.",
+                "To unset a federation log in a channel, use /unsetfedlog <FedID>.",
             )
             return
-        setlog = sql.set_fed_log(args[0], None)
-        if setlog:
-            await send_message(
-                message,
-                "Federation log `{}` has been revoked on {}".format(
-                    fedinfo["fname"],
-                    chat.title,
-                ),
-                parse_mode=ParseMode.MARKDOWN,
-            )
-    else:
+        owned = sql.get_user_owner_fed_full(user.id)
+        if not owned:
+            await send_message(message, "You do not own a federation.")
+            return
+        fed_id = owned[0]["fed_id"]
+        fedinfo = sql.get_fed_info(fed_id)
+
+    isowner = is_user_fed_owner(fed_id, user.id)
+    if not isowner:
         await send_message(
             message,
-            "You have not provided your federated ID!",
+            "Only federation creator can unset federation logs.",
+        )
+        return
+
+    if chat.type == ChatType.CHANNEL:
+        await send_message(
+            message,
+            "Click the button below to confirm you are the owner of federation `{}` and remove this channel as its log.".format(
+                fedinfo["fname"]
+            ),
+            parse_mode=ParseMode.MARKDOWN,
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [
+                        InlineKeyboardButton(
+                            text="Confirm unset federation log",
+                            callback_data=f"fedlogunset_{fed_id}",
+                        )
+                    ]
+                ]
+            ),
+        )
+        return
+
+    setlog = sql.set_fed_log(fed_id, None)
+    if setlog:
+        title = chat.title or "this chat"
+        await send_message(
+            message,
+            "Federation log `{}` has been revoked on {}".format(
+                fedinfo["fname"],
+                title,
+            ),
+            parse_mode=ParseMode.MARKDOWN,
         )
 
 
@@ -2338,6 +2581,99 @@ def is_user_fed_owner(fed_id, user_id):
     return bool(str(user_id) == getfedowner or int(user_id) == OWNER_ID)
 
 
+async def _enforce_fban(client, chat, user, *, notify: bool = True):
+    if not chat or chat.type not in (ChatType.GROUP, ChatType.SUPERGROUP):
+        return False
+    if not user or getattr(user, "is_bot", False):
+        return False
+    if user.id in (ChatID.ANONYMOUS_ADMIN, ChatID.SERVICE_CHAT, OWNER_ID):
+        return False
+    if int(user.id) in SUDO_USERS:
+        return False
+
+    fed_id = sql.get_fed_id(chat.id)
+    if not fed_id:
+        return False
+
+    fban, reason, _fbantime = sql.get_fban_user(fed_id, user.id)
+    source_fed = fed_id
+    if not fban:
+        for subfed_id in sql.get_mysubs(fed_id):
+            fban, reason, _fbantime = sql.get_fban_user(subfed_id, user.id)
+            if fban:
+                source_fed = subfed_id
+                break
+    if not fban:
+        return False
+
+    if is_user_fed_owner(source_fed, user.id) or is_user_fed_admin(source_fed, user.id):
+        return False
+
+    try:
+        member = await client.get_chat_member(chat.id, user.id)
+        if member.status in (ChatMemberStatus.BANNED, "banned"):
+            return False
+    except RPCError:
+        pass
+
+    try:
+        await client.ban_chat_member(chat.id, user.id)
+    except RPCError:
+        return False
+
+    if not notify:
+        return True
+
+    quiet = await asyncio.to_thread(
+        toggle_sql.is_toggle_on, chat.id, toggle_sql.QUIET_FED
+    )
+    if quiet:
+        return True
+
+    fedinfo = sql.get_fed_info(source_fed) or {}
+    fed_name = html.escape(str(fedinfo.get("fname") or source_fed))
+    user_name = user.first_name or str(user.id)
+    text = (
+        f"{mention_html(user.id, user_name)} is banned in federation "
+        f"<b>{fed_name}</b> and has been banned."
+    )
+    if reason:
+        text += f"\n<b>Reason:</b> {html.escape(str(reason))}"
+    await _notify(client, chat.id, text, parse_mode=ParseMode.HTML)
+    return True
+
+
+@app.on_chat_member_updated(filters.group)
+async def fed_enforce_on_member_update(client, member: ChatMemberUpdated):
+    try:
+        if not member.new_chat_member or member.new_chat_member.status in {
+            ChatMemberStatus.BANNED,
+            ChatMemberStatus.LEFT,
+            ChatMemberStatus.RESTRICTED,
+            "banned",
+            "left",
+            "restricted",
+        }:
+            return
+        user = member.new_chat_member.user
+        if not user:
+            return
+        await _enforce_fban(client, member.chat, user)
+    except Exception:
+        LOGGER.exception("fed enforcement (member update) failed")
+
+
+@on_message(filters.group & filters.incoming, chained=True)
+async def fed_enforce_on_message(client, message: Message):
+    try:
+        user = message.from_user
+        if not user:
+            return
+        await _enforce_fban(client, message.chat, user)
+    except Exception:
+        LOGGER.exception("fed enforcement (message) failed")
+
+
 # There's no handler for this yet, but updating for v12 in case it's used
 
 
@@ -2352,24 +2688,24 @@ def __stats__():
 
 def __user_info__(user_id, chat_id):
     fed_id = sql.get_fed_id(chat_id)
-    if fed_id:
-        fban, fbanreason, fbantime = sql.get_fban_user(fed_id, user_id)
-        info = sql.get_fed_info(fed_id)
-        infoname = info["fname"]
+    if not fed_id:
+        return ""
+    info = sql.get_fed_info(fed_id)
+    if not info:
+        return ""
+    fban, fbanreason, _fbantime = sql.get_fban_user(fed_id, user_id)
+    infoname = info.get("fname", fed_id)
 
-        if int(info["owner"]) == user_id:
-            text = "Federation owner of: <b>{}</b>.".format(infoname)
-        elif is_user_fed_admin(fed_id, user_id):
-            text = "Federation admin of: <b>{}</b>.".format(infoname)
-
-        elif fban:
-            text = "Federation banned: <b>Yes</b>"
-            text += "\n<b>Reason:</b> {}".format(fbanreason)
-        else:
-            text = "Federation banned: <b>No</b>"
-    else:
-        text = ""
-    return text
+    if str(info.get("owner")) == str(user_id):
+        return "Federation owner of: <b>{}</b>.".format(html.escape(str(infoname)))
+    if is_user_fed_admin(fed_id, user_id):
+        return "Federation admin of: <b>{}</b>.".format(html.escape(str(infoname)))
+    if fban:
+        text = "Federation banned: <b>Yes</b>"
+        if fbanreason:
+            text += "\n<b>Reason:</b> {}".format(html.escape(str(fbanreason)))
+        return text
+    return "Federation banned: <b>No</b>"
 
 
 def put_chat(chat_id, value, chat_data):

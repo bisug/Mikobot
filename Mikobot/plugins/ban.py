@@ -199,12 +199,15 @@ async def ban(client, message: Message) -> str:
 
         if reason:
             reply += f"\n<code> </code><b>•  Reason:</b> \n{html.escape(reason)}"
-        await client.send_message(
+        sent = await client.send_message(
             chat.id,
             reply,
             parse_mode=ParseMode.HTML,
             message_thread_id=message.message_thread_id if chat.is_forum else None,
         )
+        from Mikobot.plugins.parity_misc import schedule_cleanup
+
+        await schedule_cleanup(sent, "action")
         return log
 
     except RPCError as excp:
@@ -212,7 +215,10 @@ async def ban(client, message: Message) -> str:
             # Do not reply
             if silent:
                 return log
-            await message.reply_text("User banned.")
+            sent = await message.reply_text("User banned.")
+            from Mikobot.plugins.parity_misc import schedule_cleanup
+
+            await schedule_cleanup(sent, "action")
             return log
         else:
             LOGGER.exception(
@@ -290,21 +296,27 @@ async def temp_ban(client, message: Message) -> str:
             BAN_STICKER,
             message_thread_id=message.message_thread_id if chat.is_forum else None,
         )
-        await client.send_message(
+        sent = await client.send_message(
             chat.id,
             f"User banned. User {mention_html(member.user.id, member.user.first_name)} "
             f"will be banned for {time_val}.",
             parse_mode=ParseMode.HTML,
             message_thread_id=message.message_thread_id if chat.is_forum else None,
         )
+        from Mikobot.plugins.parity_misc import schedule_cleanup
+
+        await schedule_cleanup(sent, "action")
         return log
 
     except RPCError as excp:
         if is_reply_message_invalid(excp):
             # Do not reply
-            await message.reply_text(
+            sent = await message.reply_text(
                 f"User banned. User will be banned for {time_val}.",
             )
+            from Mikobot.plugins.parity_misc import schedule_cleanup
+
+            await schedule_cleanup(sent, "action")
             return log
         else:
             LOGGER.exception(
@@ -370,25 +382,35 @@ async def kick(client, message: Message) -> str:
     except RPCError:
         res = False
 
-    if DELETE_MESSAGE and message.reply_to_message:
+    if (DELETE_MESSAGE or SILENT) and message.reply_to_message:
         try:
             await message.reply_to_message.delete()
         except RPCError:
             pass
 
     if res:
+        try:
+            import Database.sql.captcha_sql as captcha_sql
+
+            await asyncio.to_thread(captcha_sql.reset_solved, chat.id, user_id)
+        except Exception:
+            LOGGER.exception("Failed to reset captcha state after kick")
+
         if not SILENT:
             await client.send_sticker(
                 chat.id,
                 BAN_STICKER,
                 message_thread_id=message.message_thread_id if chat.is_forum else None,
             )
-            await client.send_message(
+            sent = await client.send_message(
                 chat.id,
                 f"Kicked {mention_html(member.user.id, member.user.first_name)}.",
                 parse_mode=ParseMode.HTML,
                 message_thread_id=message.message_thread_id if chat.is_forum else None,
             )
+            from Mikobot.plugins.parity_misc import schedule_cleanup
+
+            await schedule_cleanup(sent, "action")
         log = (
             f"<b>{html.escape(chat.title)}:</b>\n"
             f"#KICKED\n"
@@ -512,11 +534,14 @@ async def unban(client, message: Message) -> str:
         target_id = chat_sender.id if chat_sender else user_id
         log += f"<b>User:</b> {mention_username(target_id, target_name)}"
         await client.unban_chat_member(chat.id, target_id)
-        await message.reply_text("This channel can speak again.")
+        sent = await message.reply_text("This channel can speak again.")
     else:
         log += f"<b>User:</b> {mention_html(member.user.id, member.user.first_name)}"
         await client.unban_chat_member(chat.id, user_id)
-        await message.reply_text("This user can join.")
+        sent = await message.reply_text("This user can join.")
+    from Mikobot.plugins.parity_misc import schedule_cleanup
+
+    await schedule_cleanup(sent, "action")
 
     if reason:
         log += f"\n<b>Reason:</b> {html.escape(reason)}"
@@ -556,7 +581,10 @@ async def selfunban(client, message: Message) -> str:
         return
 
     await client.unban_chat_member(chat.id, user.id)
-    await message.reply_text("You have been unbanned.")
+    sent = await message.reply_text("You have been unbanned.")
+    from Mikobot.plugins.parity_misc import schedule_cleanup
+
+    await schedule_cleanup(sent, "action")
 
     log = (
         f"<b>{html.escape(chat.title)}:</b>\n"

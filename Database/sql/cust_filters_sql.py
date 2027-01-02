@@ -95,8 +95,8 @@ class CustomFilters(BASE):
 class Buttons(BASE):
     __tablename__ = "cust_filter_urls"
     id = Column(Integer, primary_key=True, autoincrement=True)
-    chat_id = Column(String, primary_key=True)
-    keyword = Column(UnicodeText, primary_key=True)
+    chat_id = Column(String, nullable=False)
+    keyword = Column(UnicodeText, nullable=False)
     name = Column(UnicodeText, nullable=False)
     url = Column(UnicodeText, nullable=False)
     same_line = Column(Boolean, default=False)

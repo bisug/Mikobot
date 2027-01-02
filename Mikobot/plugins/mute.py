@@ -79,10 +79,17 @@ async def mute(client, message: Message) -> str:
         return ""
 
     args = message.command[1:] if len(message.command) > 1 else []
-    silent = (
-        message.command[0].lower().lstrip("/!.$*+-") if message.command else ""
-    ) == "smute"
+    cmd = message.command[0].lower().lstrip("/!.$*+-") if message.command else ""
+    silent = cmd == "smute"
     if silent:
+        if (
+            message.reply_to_message
+            and not message.reply_to_message.forum_topic_created
+        ):
+            try:
+                await message.reply_to_message.delete()
+            except RPCError:
+                pass
         try:
             await message.delete()
         except RPCError:
@@ -110,12 +117,15 @@ async def mute(client, message: Message) -> str:
         chat_permissions = ChatPermissions(can_send_messages=False)
         await client.restrict_chat_member(chat.id, user_id, chat_permissions)
         if not silent:
-            await client.send_message(
+            sent = await client.send_message(
                 chat.id,
                 f"Muted <b>{html.escape(member.user.first_name)}</b> with no expiration date.",
                 parse_mode=ParseMode.HTML,
                 message_thread_id=message.message_thread_id if chat.is_forum else None,
             )
+            from Mikobot.plugins.parity_misc import schedule_cleanup
+
+            await schedule_cleanup(sent, "action")
         return log
 
     else:
@@ -166,12 +176,15 @@ async def unmute(client, message: Message) -> str:
                 )
             except RPCError:
                 pass
-            await client.send_message(
+            sent = await client.send_message(
                 chat.id,
                 f"Unmuted <b>{html.escape(member.user.first_name)}</b>.",
                 parse_mode=ParseMode.HTML,
                 message_thread_id=message.message_thread_id if chat.is_forum else None,
             )
+            from Mikobot.plugins.parity_misc import schedule_cleanup
+
+            await schedule_cleanup(sent, "action")
             return (
                 f"<b>{html.escape(chat.title)}:</b>\n"
                 f"#UNMUTE\n"
@@ -246,19 +259,25 @@ async def temp_mute(client, message: Message) -> str:
                 chat_permissions,
                 until_date=until_dt,
             )
-            await client.send_message(
+            sent = await client.send_message(
                 chat.id,
                 f"Muted <b>{html.escape(member.user.first_name)}</b> for {time_val}.",
                 parse_mode=ParseMode.HTML,
                 message_thread_id=message.message_thread_id if chat.is_forum else None,
             )
+            from Mikobot.plugins.parity_misc import schedule_cleanup
+
+            await schedule_cleanup(sent, "action")
             return log
         else:
             await message.reply_text("This user is already muted.")
 
     except RPCError as excp:
         if isinstance(excp, ReplyMessageIdInvalid):
-            await message.reply_text(f"Muted for {time_val}.")
+            sent = await message.reply_text(f"Muted for {time_val}.")
+            from Mikobot.plugins.parity_misc import schedule_cleanup
+
+            await schedule_cleanup(sent, "action")
             return log
         else:
             LOGGER.exception(

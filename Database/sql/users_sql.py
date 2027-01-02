@@ -28,6 +28,7 @@ from sqlalchemy import (
     BigInteger,
     Column,
     ForeignKey,
+    Integer,
     String,
     UnicodeText,
     UniqueConstraint,
@@ -67,7 +68,11 @@ class Chats(BASE):
 
 class ChatMembers(BASE):
     __tablename__ = "chat_members"
-    priv_chat_id = Column(BigInteger, primary_key=True)
+    priv_chat_id = Column(
+        BigInteger().with_variant(Integer, "sqlite"),
+        primary_key=True,
+        autoincrement=True,
+    )
     chat = Column(
         String,
         ForeignKey("chats.chat_id", onupdate="CASCADE", ondelete="CASCADE"),

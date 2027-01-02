@@ -129,6 +129,10 @@ async def report(client, message: Message):
         await message.reply_text("Reply to the message you want to report.")
         return
 
+    target_user = target.from_user
+    if target_user and await is_user_admin(chat, target_user.id):
+        return
+
     await message.reply_text("Admins have been notified.")
     admins = await _visible_admins(client, chat.id)
     await _notify(client, chat, user, target, _reason(message), admins)

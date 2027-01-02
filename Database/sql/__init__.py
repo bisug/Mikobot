@@ -161,6 +161,33 @@ def start() -> scoped_session:
             engine_kwargs["poolclass"] = StaticPool
         engine = create_engine(DB_URI, **engine_kwargs)
     else:
+        connect_args = {
+            "connect_timeout": connect_timeout,
+            # A peer that disappears without a close leaves the socket
+            # waiting for the operating system to give up, which is minutes.
+            # The keepalive probes turn that into an error after about a
+            # minute, so a broken connection fails instead of stalling the
+            # worker that holds it.
+            "keepalives": 1,
+            "keepalives_idle": 30,
+            "keepalives_interval": 10,
+            "keepalives_count": 3,
+            # Without it every session shows up as an anonymous client in
+            # pg_stat_activity, which is the wrong place to look when a query
+            # is holding a lock.
+            "application_name": "mikobot",
+        }
+        # Neon poolers reject statement/lock timeout startup options. Keep them
+        # for direct connections, and apply them after connect for poolers.
+        is_pooler = "-pooler." in (DB_URI or "")
+        timeout_options = (
+            f"-c statement_timeout={int(statement_timeout)}"
+            f" -c lock_timeout={int(lock_timeout)}"
+            f" -c idle_in_transaction_session_timeout={int(idle_in_transaction)}"
+        )
+        if not is_pooler:
+            connect_args["options"] = timeout_options
+
         engine = create_engine(
             DB_URI,
             client_encoding="utf8",
@@ -176,28 +203,27 @@ def start() -> scoped_session:
             # absorbs a normal burst; a long one only turns congestion into a
             # stalled event loop.
             pool_timeout=pool_timeout,
-            connect_args={
-                "connect_timeout": connect_timeout,
-                # A peer that disappears without a close leaves the socket
-                # waiting for the operating system to give up, which is minutes.
-                # The keepalive probes turn that into an error after about a
-                # minute, so a broken connection fails instead of stalling the
-                # worker that holds it.
-                "keepalives": 1,
-                "keepalives_idle": 30,
-                "keepalives_interval": 10,
-                "keepalives_count": 3,
-                # Without it every session shows up as an anonymous client in
-                # pg_stat_activity, which is the wrong place to look when a query
-                # is holding a lock.
-                "application_name": "mikobot",
-                "options": (
-                    f"-c statement_timeout={statement_timeout}"
-                    f" -c lock_timeout={lock_timeout}"
-                    f" -c idle_in_transaction_session_timeout={idle_in_transaction}"
-                ),
-            },
+            connect_args=connect_args,
         )
+        if is_pooler:
+
+            @event.listens_for(engine, "connect")
+            def _set_session_timeouts(dbapi_connection, connection_record):
+                cursor = dbapi_connection.cursor()
+                try:
+                    cursor.execute(
+                        "SELECT set_config('statement_timeout', %s, false),"
+                        " set_config('lock_timeout', %s, false),"
+                        " set_config('idle_in_transaction_session_timeout', %s, false)",
+                        (
+                            f"{int(statement_timeout)}ms",
+                            f"{int(lock_timeout)}ms",
+                            f"{int(idle_in_transaction)}ms",
+                        ),
+                    )
+                finally:
+                    cursor.close()
+
     event.listen(engine, "before_cursor_execute", _count_statement)
     ENGINE = engine
     log.info("[PostgreSQL] Connecting to database......")
