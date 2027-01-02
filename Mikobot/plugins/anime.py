@@ -4942,7 +4942,7 @@ async def get_schuled(client: Client, message: Message, mdata: dict):
     gid = mdata["chat"]["id"]
     if db.command_disabled(gid, "schedule"):
         return
-    x = await client.send_message(gid, "<code>Fetching scheduled anime</code>")
+    x = await client.send_message(gid, "Fetching scheduled anime")
     try:
         user = mdata["from_user"]["id"]
     except KeyError:

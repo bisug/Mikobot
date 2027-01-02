@@ -234,7 +234,10 @@ async def _render(
 async def pokedex(client, message: Message) -> None:
     query_text = " ".join(message.command[1:]) if len(message.command) > 1 else ""
     if not query_text:
-        await message.reply_text("Usage: <code>/pokedex &lt;name or ID&gt;</code>")
+        await message.reply_text(
+            "Usage: <code>/pokedex &lt;name or ID&gt;</code>",
+            parse_mode=ParseMode.HTML,
+        )
         return
     try:
         # Joined back into one string: the name may be several words.

@@ -189,7 +189,8 @@ async def test_nsfw_enable_disable_status_query():
         await antinsfw.nsfw_enable_disable.__wrapped__(client, msg)
 
     msg.reply_text.assert_called_once()
-    assert "AntiNSFW is currently **disabled**" in msg.reply_text.call_args[0][0]
+    reply_text = msg.reply_text.call_args[0][0]
+    assert "AntiNSFW is currently <b>disabled</b>" in reply_text
 
 
 async def test_nsfw_enable_disable_warns_when_bot_lacks_delete_rights():

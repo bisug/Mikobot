@@ -1,8 +1,9 @@
 from asyncio import sleep
+from html import escape
 from itertools import batched
 
 from pyrogram import filters
-from pyrogram.enums import ChatType
+from pyrogram.enums import ChatType, ParseMode
 from pyrogram.errors import (
     MessageDeleteForbidden,
     MessageIdsEmpty,
@@ -54,12 +55,16 @@ async def _purge(c, m: Message, message_ids, silent=False):
         await m.reply_text(
             text=f"""An error occurred. Report it to @{SUPPORT_CHAT}
 
-      <b>Error:</b> <code>{ef}</code>"""
+      <b>Error:</b> <code>{escape(str(ef))}</code>""",
+            parse_mode=ParseMode.HTML,
         )
         return
 
     if not silent:
-        z = await m.reply_text(text=f"Deleted <i>{len(message_ids)}</i> messages.")
+        z = await m.reply_text(
+            text=f"Deleted <i>{len(message_ids)}</i> messages.",
+            parse_mode=ParseMode.HTML,
+        )
         await sleep(3)
         await z.delete()
 

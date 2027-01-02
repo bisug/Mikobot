@@ -826,7 +826,8 @@ async def captcha_buttons(client, message: Message):
     if not text:
         settings = await asyncio.to_thread(sql.get_settings, message.chat.id)
         await message.reply_text(
-            f"Button text is <code>{html.escape(settings['button_text'])}</code>."
+            f"Button text is <code>{html.escape(settings['button_text'])}</code>.",
+            parse_mode=ParseMode.HTML,
         )
         return ""
 

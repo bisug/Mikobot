@@ -1326,7 +1326,8 @@ async def allowlist(client, message: Message) -> str:
 
     if not values:
         await message.reply_text(
-            f"Provide an item to allow for <code>{lockable}</code>."
+            f"Provide an item to allow for <code>{lockable}</code>.",
+            parse_mode=ParseMode.HTML,
         )
         return ""
 

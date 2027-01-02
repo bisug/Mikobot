@@ -5,6 +5,7 @@
 import asyncio
 
 from pyrogram import filters
+from pyrogram.enums import ParseMode
 
 from Database.sql import karma_sql
 from Database.sql.karma_sql import (
@@ -57,7 +58,8 @@ async def upvote(_, message):
     new_karma = {"karma": karma}
     await asyncio.to_thread(update_karma, chat_id, int_to_alpha(user_id), new_karma)
     await message.reply_text(
-        f"Incremented karma of {user_mention} by 1.\n**Total points:** {karma}"
+        f"Incremented karma of {user_mention} by 1.\n**Total points:** {karma}",
+        parse_mode=ParseMode.MARKDOWN,
     )
 
 
@@ -96,7 +98,8 @@ async def downvote(_, message):
         update_karma, message.chat.id, int_to_alpha(user_id), new_karma
     )
     await message.reply_text(
-        f"Decremented karma of {user_mention} by 1.\n**Total points:** {karma}"
+        f"Decremented karma of {user_mention} by 1.\n**Total points:** {karma}",
+        parse_mode=ParseMode.MARKDOWN,
     )
 
 
@@ -135,7 +138,7 @@ async def karma(_, message):
                 continue
             msg += f"`{karma_count}`  {(first_name[0:12] + '...') if len(first_name) > 12 else first_name}\n"
             limit += 1
-        await m.edit_text(msg)
+        await m.edit_text(msg, parse_mode=ParseMode.MARKDOWN)
     else:
         if not message.reply_to_message.from_user:
             return await message.reply_text(
@@ -146,7 +149,10 @@ async def karma(_, message):
             get_karma, message.chat.id, int_to_alpha(user_id)
         )
         karma = karma["karma"] if karma else 0
-        await message.reply_text(f"**Total points:** {karma}")
+        await message.reply_text(
+            f"**Total points:** {karma}",
+            parse_mode=ParseMode.MARKDOWN,
+        )
 
 
 @app.on_message(filters.command("karma"))
@@ -154,7 +160,7 @@ async def karma(_, message):
 async def karma_toggle_xd(_, message):
     usage = "**Usage:**\n/karma [ON|OFF]"
     if len(message.command) != 2:
-        return await message.reply_text(usage)
+        return await message.reply_text(usage, parse_mode=ParseMode.MARKDOWN)
     chat_id = message.chat.id
     state = message.text.split(None, 1)[1].strip().lower()
 
@@ -171,7 +177,7 @@ async def karma_toggle_xd(_, message):
             karma_off(chat_id)
             await message.reply_text("Disabled the karma system.")
     else:
-        await message.reply_text(usage)
+        await message.reply_text(usage, parse_mode=ParseMode.MARKDOWN)
 
 
 __mod_name__ = "Karma"

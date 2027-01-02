@@ -6,7 +6,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 from pyrogram import filters
-from pyrogram.enums import ChatMemberStatus
+from pyrogram.enums import ChatMemberStatus, ParseMode
 
 import Database.sql.toggle_sql as sql
 from Mikobot import BOT_USERNAME
@@ -323,26 +323,27 @@ async def detect_nsfw(client, message):
         await client.send_message(
             chat_id=message.chat.id,
             text=(
-                f"🔞 **NSFW Content Detected!**\n\n"
-                f"**✪ User:** {user_info}\n"
-                f"**✪ Safe:** `{result.sfw:.2%}`\n"
-                f"**✪ NSFW score:** `{result.nsfw:.2%}`\n\n"
-                f"⚠️ *Could not delete message: Please grant me 'Delete Messages' admin permission!*"
+                "🔞 <b>NSFW Content Detected!</b>\n\n"
+                f"<b>✪ User:</b> {user_info}\n"
+                f"<b>✪ Safe:</b> <code>{result.sfw:.2%}</code>\n"
+                f"<b>✪ NSFW score:</b> <code>{result.nsfw:.2%}</code>\n\n"
+                "⚠️ <i>Could not delete message: Please grant me 'Delete Messages' admin permission!</i>"
             ),
             message_thread_id=thread_id,
+            parse_mode=ParseMode.HTML,
         )
         return
 
     await client.send_message(
         chat_id=message.chat.id,
-        text=f"""
-**🔞 NSFW Image Detected & Deleted Successfully!**
-
-**✪ User:** {user_info}
-**✪ Safe:** `{result.sfw:.2%}`
-**✪ NSFW score:** `{result.nsfw:.2%}`
-""",
+        text=(
+            "<b>🔞 NSFW Image Detected & Deleted Successfully!</b>\n\n"
+            f"<b>✪ User:</b> {user_info}\n"
+            f"<b>✪ Safe:</b> <code>{result.sfw:.2%}</code>\n"
+            f"<b>✪ NSFW score:</b> <code>{result.nsfw:.2%}</code>"
+        ),
         message_thread_id=thread_id,
+        parse_mode=ParseMode.HTML,
     )
 
 
@@ -418,8 +419,9 @@ async def nsfw_enable_disable(client, message):
     if len(message.command) != 2:
         current_status = "enabled" if sql.is_nsfw_on(chat_id) else "disabled"
         await message.reply_text(
-            f"AntiNSFW is currently **{current_status}** in this chat.\n\n"
-            f"Usage: `/antinsfw [on/off]`"
+            f"AntiNSFW is currently <b>{current_status}</b> in this chat.\n\n"
+            "Usage: <code>/antinsfw [on/off]</code>",
+            parse_mode=ParseMode.HTML,
         )
         return
     status = message.text.split(None, 1)[1].strip().lower()
@@ -443,8 +445,9 @@ async def nsfw_enable_disable(client, message):
         if not can_delete:
             await message.reply_text(
                 "Enabled AntiNSFW System.\n\n"
-                "⚠️ **Warning:** I do not have permission to delete messages! "
-                "Please promote me to admin with 'Delete Messages' permission so I can remove NSFW content."
+                "⚠️ <b>Warning:</b> I do not have permission to delete messages! "
+                "Please promote me to admin with 'Delete Messages' permission so I can remove NSFW content.",
+                parse_mode=ParseMode.HTML,
             )
         else:
             await message.reply_text(
