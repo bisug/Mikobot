@@ -48,11 +48,11 @@ state in PostgreSQL, and ships 62 plugin modules.
 
 | | |
 | --- | --- |
-| **Runtime** | Python 3.14.10, single `asyncio` event loop |
+| **Runtime** | Python 3.14.11, single `asyncio` event loop |
 | **Telegram** | Kurigram 2.2.28 on MTProto with `Mikobot.events` registry |
 | **Storage** | PostgreSQL 18 through SQLAlchemy 2.1 |
 | **Modules** | 62 auto-discovered plugins under `Mikobot/plugins` |
-| **Requirements** | 512 MB RAM minimum, 1 GB recommended, Python 3.14.10 |
+| **Requirements** | 512 MB RAM minimum, 1 GB recommended, Python 3.14.11 |
 | **Deployment** | Render, Railway, Heroku, Docker, or a bare VPS |
 | **Checks** | CI compile, lint, unit, JSON and whitespace gates, weekly CodeQL, Dependabot updates |
 
@@ -148,10 +148,10 @@ execution. Persistence, reply construction and error handling wrap that flow.
 
 | Component | Version | Link |
 | --- | --- | --- |
-| Python | 3.14.10 | [python.org](https://www.python.org/) |
+| Python | 3.14.11 | [python.org](https://www.python.org/) |
 | ffmpeg and libgomp1 | system packages | Frame extraction and ONNX Runtime |
 | asyncio event loop | stdlib | [docs](https://docs.python.org/3/library/asyncio.html) |
-| Pinned interpreter | `python-3.14.10` | [.python-version](.python-version) |
+| Pinned interpreter | `python-3.14.11` | [.python-version](.python-version) |
 
 ### Telegram clients
 
@@ -220,7 +220,7 @@ scale down: [docs/SYSTEM-REQUIREMENTS.md](docs/SYSTEM-REQUIREMENTS.md).
 | **Disk** | 5 GB | 10 GB | 20 GB |
 | **Swap** | 1 GB | none needed | none needed |
 | **OS** | Debian 12, Ubuntu 24.04, or any Docker host | same | same |
-| **Python** | 3.14.10 | 3.14.10 | 3.14.10 |
+| **Python** | 3.14.11 | 3.14.11 | 3.14.11 |
 | **Network** | 1 Mbps up, 5 GB per month | 10 Mbps up, 100 GB | 25 Mbps up, unmetered |
 | **Groups** | 1 to 3 | 10 to 30 | 100 or more |
 | **Platform fit** | Render `0.5c-512mb` | Render `1c-2g`, Railway, 1 GB VPS | 2 GB VPS |
