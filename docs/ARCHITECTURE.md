@@ -69,8 +69,8 @@ Ranks are configured via environment variables (env-only):
 
 ```python
 def _default_workers() -> int:
-    cpu = os.process_cpu_count() or os.cpu_count() or 4
-    return max(4, min(32, cpu * 2))
+    cpu = os.process_cpu_count() or os.cpu_count() or 1
+    return min(32, max(2, cpu * 2))
 
 
 WORKERS = env_int("WORKERS", _default_workers())

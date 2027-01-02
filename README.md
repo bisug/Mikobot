@@ -353,7 +353,7 @@ Full reference with defaults and elevated user ranks:
 | `ACTIVITY_LOG` | `True` | Log a summary of every incoming update; set to `False` to reduce log volume |
 | `BAN_STICKER` | empty | Sticker file ID banned in all groups |
 | `TEMP_DOWNLOAD_DIRECTORY` | `./` | Scratch directory for media |
-| `WORKERS` | CPU-based | Pyrogram update workers and asyncio thread-pool size (default `max(4, min(32, cpu*2))`, container-aware) |
+| `WORKERS` | CPU-based | Pyrogram update workers and asyncio thread-pool size (default `min(32, max(2, cpu*2))`, container-aware) |
 
 Never commit a filled `.env`. The file is already listed in `.gitignore`.
 
