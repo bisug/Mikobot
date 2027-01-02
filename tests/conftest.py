@@ -6,9 +6,74 @@ from unittest.mock import AsyncMock, MagicMock
 from urllib.parse import urlsplit, urlunsplit
 
 
+def _ensure_postgres_db_exists(test_url: str, admin_url: str | None = None) -> None:
+    import psycopg
+    from psycopg import sql
+
+    target = urlsplit(test_url).path.lstrip("/")
+    if not target:
+        raise RuntimeError("Test database name is missing from database URL.")
+    if not all(ch.isalnum() or ch == "_" for ch in target):
+        raise RuntimeError(f"Unsafe test database name: {target!r}")
+
+    admin_candidates: list[str] = []
+    if admin_url:
+        admin_candidates.append(admin_url)
+    test_parts = urlsplit(test_url)
+    for db_name in ("postgres", "defaultdb", "template1"):
+        admin_candidates.append(
+            urlunsplit(
+                (
+                    test_parts.scheme,
+                    test_parts.netloc,
+                    f"/{db_name}",
+                    test_parts.query,
+                    test_parts.fragment,
+                )
+            )
+        )
+
+    last_error: Exception | None = None
+    for candidate in admin_candidates:
+        try:
+            with (
+                psycopg.connect(candidate, autocommit=True) as conn,
+                conn.cursor() as cur,
+            ):
+                cur.execute(
+                    "SELECT 1 FROM pg_database WHERE datname = %s",
+                    (target,),
+                )
+                if cur.fetchone():
+                    return
+                cur.execute(
+                    sql.SQL("CREATE DATABASE {}").format(sql.Identifier(target))
+                )
+                return
+        except Exception as exc:  # pragma: no cover - depends on server permissions
+            last_error = exc
+
+    # If we couldn't create it, the test DB may still already exist/connectable.
+    try:
+        with psycopg.connect(test_url) as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1")
+        return
+    except Exception:
+        if last_error is not None:
+            raise RuntimeError(
+                f"Could not create or connect to test database {target!r}."
+            ) from last_error
+        raise
+
+
 def _postgres_test_url() -> str:
     test_url = os.environ.get("TEST_DATABASE_URL")
     if test_url:
+        if test_url.startswith("sqlite"):
+            raise RuntimeError(
+                "SQLite is disabled for tests; use a Postgres DATABASE_URL."
+            )
+        _ensure_postgres_db_exists(test_url)
         return test_url
 
     db_url = os.environ.get("DATABASE_URL")
@@ -33,11 +98,14 @@ def _postgres_test_url() -> str:
     parts = urlsplit(db_url)
     db_name = (parts.path or "").lstrip("/")
     if db_name.endswith("_test"):
+        _ensure_postgres_db_exists(db_url, admin_url=db_url)
         return db_url
     test_name = f"{db_name or 'mikobot'}_test"
-    return urlunsplit(
+    test_url = urlunsplit(
         (parts.scheme, parts.netloc, f"/{test_name}", parts.query, parts.fragment)
     )
+    _ensure_postgres_db_exists(test_url, admin_url=db_url)
+    return test_url
 
 
 # Configure dummy test environment variables before importing bot
