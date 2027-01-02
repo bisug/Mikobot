@@ -21,7 +21,7 @@ from Mikobot.events import on_callback, on_message
 from Mikobot.logger import LOGGER
 from Mikobot.state import state
 
-API = "https://genshin-api.deve.sh"
+API = "https://api.traveler.moe"
 REQUEST_TIMEOUT = 15
 
 PAGE_SIZE = 6
