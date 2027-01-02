@@ -6,6 +6,7 @@ from time import monotonic
 from cachetools import TTLCache
 from pyrogram import Client
 from pyrogram import filters as fil
+from pyrogram.enums import ParseMode
 from pyrogram.errors import RPCError
 from pyrogram.types import Message
 
@@ -69,12 +70,19 @@ async def broadcast_cmd(client: Client, message: Message):
             "-group: Broadcast to groups.\n"
             "-all: Broadcast to users and groups.\n"
             "Example: <code>/gcast -all message</code> or reply with "
-            "<code>/gcast -all</code>"
+            "<code>/gcast -all</code>",
+            parse_mode=ParseMode.HTML,
         )
     if content is None:
-        return await message.reply_text("<b>Provide a message or reply to one.</b>")
+        return await message.reply_text(
+            "<b>Provide a message or reply to one.</b>",
+            parse_mode=ParseMode.HTML,
+        )
 
-    tex = await message.reply_text("<code>Starting global broadcast.</code>")
+    tex = await message.reply_text(
+        "<code>Starting global broadcast.</code>",
+        parse_mode=ParseMode.HTML,
+    )
 
     usersss = 0
     chatttt = 0
@@ -119,7 +127,8 @@ async def broadcast_cmd(client: Client, message: Message):
         chatttt, cerror = await fan_out([chat.chat_id for chat in chats])
 
     await tex.edit_text(
-        f"<b>Broadcast sent</b>\nUsers: <code>{usersss}</code>\nFailed users: <code>{uerror}</code>\nGroups: <code>{chatttt}</code>\nFailed groups: <code>{cerror}</code>"
+        f"<b>Broadcast sent</b>\nUsers: <code>{usersss}</code>\nFailed users: <code>{uerror}</code>\nGroups: <code>{chatttt}</code>\nFailed groups: <code>{cerror}</code>",
+        parse_mode=ParseMode.HTML,
     )
 
 

@@ -7,6 +7,7 @@ import random
 
 from httpx import HTTPError
 from pyrogram import Client, filters
+from pyrogram.enums import ParseMode
 from pyrogram.types import InputMediaPhoto, Message
 
 from Mikobot import app
@@ -92,11 +93,12 @@ async def news(_, message: Message):
         url = _safe_text(item.get("url") or item.get("story_url"), 500)
         author = _safe_text(item.get("author"), 80)
         await message.reply_text(
-            f"<b>{title}</b>\n\n"
-            f"Author: {author or 'Unknown'}\n"
+            f"<b>{html.escape(title)}</b>\n\n"
+            f"Author: {html.escape(author) if author else 'Unknown'}\n"
             f"Points: {item.get('points', 0)} | Comments: {item.get('num_comments', 0)}\n"
-            f"URL: {url or 'https://news.ycombinator.com/item?id=' + str(item.get('objectID', ''))}\n\n"
-            "News source: Hacker News Algolia API"
+            f"URL: {html.escape(url) if url else 'https://news.ycombinator.com/item?id=' + str(item.get('objectID', ''))}\n\n"
+            "News source: Hacker News Algolia API",
+            parse_mode=ParseMode.HTML,
         )
     except HTTPError, ValueError, TypeError, KeyError, AttributeError:
         await message.reply_text("News search failed. Please try again later.")

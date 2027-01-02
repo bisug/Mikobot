@@ -3,7 +3,7 @@ from time import perf_counter
 
 from cachetools import TTLCache
 from pyrogram import StopPropagation, filters
-from pyrogram.enums import ButtonStyle, ChatMemberStatus, ChatType
+from pyrogram.enums import ButtonStyle, ChatMemberStatus, ChatType, ParseMode
 from pyrogram.errors import ChatAdminRequired, UserNotParticipant
 from pyrogram.types import ChatPermissions, InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -83,7 +83,10 @@ async def force_subscribe(message):
         return await message.reply_text("Please specify the channel username.")
     if channel.lower() in FORCESUBSCRIBE_OFF:
         await asyncio.to_thread(db.disapprove, message.chat.id)
-        return await message.reply_text("**Force subscribe is disabled.**")
+        return await message.reply_text(
+            "<b>Force subscribe is disabled.</b>",
+            parse_mode=ParseMode.HTML,
+        )
     try:
         channel_entity = await app.get_chat(channel)
     except Exception:
@@ -93,7 +96,10 @@ async def force_subscribe(message):
         return await message.reply_text("That's not a valid channel.")
     if not await participant_check(app, username, BOT_ID, fresh=True):
         return await message.reply_text(
-            f"**Not an admin in the channel**\nThe bot is not an admin in the [channel](https://t.me/{username}). Add the bot as an admin to enable force subscribe."
+            "<b>Not an admin in the channel</b>\n"
+            f'The bot is not an admin in the <a href="https://t.me/{username}">channel</a>. '
+            "Add the bot as an admin to enable force subscribe.",
+            parse_mode=ParseMode.HTML,
         )
     await asyncio.to_thread(db.add_channel, message.chat.id, str(username))
     await message.reply_text(f"Force subscribe is enabled for @{username}.")
@@ -158,6 +164,7 @@ async def force_subscribe_new_message(client, message):
     await message.reply_text(
         f'<b><a href="tg://user?id={message.from_user.id}">{name}</a></b>, you have <b>not subscribed</b> to the <b><a href="https://t.me/{channel}">channel</a></b>. Join it and press the button below to unmute yourself.',
         reply_markup=markup,
+        parse_mode=ParseMode.HTML,
     )
     await client.restrict_chat_member(
         message.chat.id, message.from_user.id, ChatPermissions(can_send_messages=False)
