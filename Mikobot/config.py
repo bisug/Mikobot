@@ -72,7 +72,12 @@ def _int_set(values, message):
         raise Exception(message) from None
 
 
-WORKERS = env_int("WORKERS", min(8, (os.cpu_count() or 4) * 2))
+def _default_workers() -> int:
+    cpu = os.process_cpu_count() or os.cpu_count() or 4
+    return max(4, min(32, cpu * 2))
+
+
+WORKERS = env_int("WORKERS", _default_workers())
 
 API_ID = env_int("API_ID", message="Your API_ID env variable is not a valid integer.")
 API_HASH = os.environ.get("API_HASH", None)
