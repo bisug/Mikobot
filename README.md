@@ -497,14 +497,12 @@ uv run python -m Mikobot
 
 ## Continuous integration
 
-[`ci.yml`](.github/workflows/ci.yml) runs on every push to `main` and every pull request. It has
-three jobs: `lint`, `test` and `docker`.
+[`ci.yml`](.github/workflows/ci.yml) runs on pushes and pull requests to `main` (doc-only changes
+are ignored) as one lightweight job.
 
-The `lint` job syncs the lockfile, checks that installed pins match the manifest, validates JSON
-manifests, compiles sources, runs `ruff format --check .` and `ruff check .`, checks whitespace, and
-scans for committed bot tokens. The `test` job runs `pytest -v` against a PostgreSQL 18 service.
-The `docker` job builds the worker image with Buildx, loads it locally, and asserts its `CMD` is
-`python -m Mikobot`.
+It syncs the frozen lockfile, runs `ruff format --check` / `ruff check`, validates JSON manifests,
+compiles `Mikobot`/`Database`/`tests`, confirms `.env` is not tracked, and runs `pytest -q` against
+a PostgreSQL 18 service.
 
 The test suite in [`tests/`](tests/) covers deployment manifests, documentation links, core
 utilities, database operations, security policies, and plugin configurations.
