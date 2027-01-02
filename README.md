@@ -166,24 +166,26 @@ execution. Persistence, reply construction and error handling wrap that flow.
 | Component | Version | Link |
 | --- | --- | --- |
 | PostgreSQL | 18 | [postgresql.org](https://www.postgresql.org/) |
-| SQLAlchemy | 2.1.8 | [sqlalchemy.org](https://www.sqlalchemy.org/) |
-| psycopg (binary, pool) | 3.3.9 | [psycopg.org](https://www.psycopg.org/) |
+| SQLAlchemy | 2.1.10 | [sqlalchemy.org](https://www.sqlalchemy.org/) |
+| psycopg (binary, pool) | 3.3.11 | [psycopg.org](https://www.psycopg.org/) |
 
 ### HTTP, media and processing
 
 | Component | Version | Purpose | Link |
 | --- | --- | --- | --- |
-| httpx with HTTP/2 | 0.28.1 | Shared async HTTP client | [PyPI](https://pypi.org/project/httpx/) |
+| httpx with HTTP/2 | 0.29.0 | Shared async HTTP client | [PyPI](https://pypi.org/project/httpx/) |
 | Pillow | 13.0.0 | Image composition and text rendering | [PyPI](https://pypi.org/project/pillow/) |
 | ONNX Runtime | 1.32.0 | NSFW detection inference | [PyPI](https://pypi.org/project/onnxruntime/) |
 | opennsfw-onnx | 0.1.0 | Pre-trained NSFW classifier | [PyPI](https://pypi.org/project/opennsfw-onnx/) |
 | beautifulsoup4 | 4.15.0 | HTML scraping for search modules | [PyPI](https://pypi.org/project/beautifulsoup4/) |
-| cachetools | 8.0.0 | Short-lived caching in hot paths | [PyPI](https://pypi.org/project/cachetools/) |
-| pyrate-limiter | 4.5.1 | Extra outbound throttling | [PyPI](https://pypi.org/project/pyrate-limiter/) |
+| cachetools | 8.0.5 | Short-lived caching in hot paths | [PyPI](https://pypi.org/project/cachetools/) |
+| pyrate-limiter | 4.6.0 | Extra outbound throttling | [PyPI](https://pypi.org/project/pyrate-limiter/) |
 | psutil | 7.2.2 | Runtime and host stats for `/alive` | [PyPI](https://pypi.org/project/psutil/) |
 | speedtest-cli | 2.1.3 | Bandwidth checks | [PyPI](https://pypi.org/project/speedtest-cli/) |
-| Telegraph | 2.2.0 | Image hosting for `/telegraph` | [PyPI](https://pypi.org/project/telegraph/) |
-| uvloop | 0.23.0 | Event loop for the polling process, skipped on Windows | [PyPI](https://pypi.org/project/uvloop/) |
+| emoji | 2.16.0 | Emoji parsing in sticker/translation helpers | [PyPI](https://pypi.org/project/emoji/) |
+| nekos.py | 1.1.0 | Neko image API client | [PyPI](https://pypi.org/project/nekos.py/) |
+| pyjokes | 0.8.3 | Joke responses | [PyPI](https://pypi.org/project/pyjokes/) |
+| uvloop | 0.24.0 | Faster event loop on non-Windows platforms | [PyPI](https://pypi.org/project/uvloop/) |
 | ffmpeg | system package | Media muxing in the Docker image | [ffmpeg.org](https://ffmpeg.org/) |
 
 ### Text and localization
@@ -191,13 +193,13 @@ execution. Persistence, reply construction and error handling wrap that flow.
 | Component | Version | Purpose | Link |
 | --- | --- | --- | --- |
 | Unidecode | 1.4.0 | Transliteration for search and fonts | [PyPI](https://pypi.org/project/unidecode/) |
-| humanize | 4.16.0 | Relative timestamps | [PyPI](https://pypi.org/project/humanize/) |
+| humanize | 4.17.0 | Relative timestamps | [PyPI](https://pypi.org/project/humanize/) |
 
 ### Tooling
 
 | Tool | Purpose | Link |
 | --- | --- | --- |
-| GitHub Actions CI | Compile, unit tests, JSON validation, whitespace, Docker build | [ci.yml](.github/workflows/ci.yml) |
+| GitHub Actions CI | Lock/format/lint checks, JSON validation, compile, secret check, pytest | [ci.yml](.github/workflows/ci.yml) |
 | CodeQL | Weekly and push security scanning | [codeql.yml](.github/workflows/codeql.yml) |
 | Dependabot | Weekly pip and Actions updates | [dependabot.yml](.github/dependabot.yml) |
 | pytest | Modular test suite | [tests/](tests/) |

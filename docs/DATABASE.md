@@ -29,7 +29,7 @@ Diagrams are Mermaid and render on GitHub and in VS Code preview.
 ## The one store
 
 PostgreSQL is the only persistent store. `Database/sql/` holds 29 model modules; 28 of them declare
-56 tables, created by SQLAlchemy 2.1.8 over psycopg 3. MongoDB was retired once the last plugin
+56 tables, created by SQLAlchemy 2.1.10 over psycopg 3. MongoDB was retired once the last plugin
 moved across; see [MIGRATION-MONGO-TO-SQL.md](MIGRATION-MONGO-TO-SQL.md). The `Extra/` fonts and the
 pickle `DataStore` are files, not tables.
 
