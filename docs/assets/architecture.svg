@@ -63,8 +63,8 @@
 
   <rect class="accent-green" x="20" y="600" width="580" height="96"/>
   <text class="head" x="44" y="630">PostgreSQL</text>
-  <text class="sub" x="44" y="652">SQLAlchemy 2.1.8 over psycopg 3</text>
-  <text class="sub" x="44" y="674">29 model modules, 56 tables</text>
+  <text class="sub" x="44" y="652">SQLAlchemy 2.1.10 over psycopg 3</text>
+  <text class="sub" x="44" y="674">28 model modules, 56 tables</text>
 
   <rect class="accent-orange" x="620" y="600" width="280" height="96"/>
   <text class="head" x="644" y="630">External HTTP APIs</text>
