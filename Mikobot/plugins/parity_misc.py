@@ -22,6 +22,7 @@ import Database.sql.toggle_sql as toggle_sql
 from Database.sql import SESSION
 from Mikobot.events import on_callback, on_message
 from Mikobot.plugins.helper_funcs.chat_status import check_admin, is_user_admin
+from Mikobot.utils.message import delete_later
 
 CLEAN_TYPES = ("admin", "user", "other")
 MESSAGE_KINDS = ("action", "filter", "note")
@@ -134,14 +135,7 @@ async def schedule_cleanup(message, kind):
     if "all" not in types and kind not in types:
         return
 
-    async def _delete_later():
-        await asyncio.sleep(300)
-        try:
-            await message.delete()
-        except RPCError:
-            pass
-
-    asyncio.create_task(_delete_later())
+    delete_later(message, 300)
 
 
 @on_message(filters.command("cleancommand"), chained=True)

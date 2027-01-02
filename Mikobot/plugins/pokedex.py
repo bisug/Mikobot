@@ -15,7 +15,7 @@ from pyrogram.types import (
 )
 
 from Mikobot.events import on_callback, on_message
-from Mikobot.state import state
+from Mikobot.utils.http import fetch_json as _get_json
 
 POKEAPI = "https://pokeapi.co/api/v2"
 MOVES_PER_PAGE = 20
@@ -25,12 +25,6 @@ _POKEMON_CACHE: TTLCache[str, dict] = TTLCache(maxsize=500, ttl=3600)
 _SPECIES_CACHE: TTLCache[str, tuple[dict, dict | None]] = TTLCache(
     maxsize=500, ttl=3600
 )
-
-
-async def _get_json(url: str, params: dict | None = None) -> dict:
-    response = await state.get(url, params=params, timeout=10)
-    response.raise_for_status()
-    return response.json()
 
 
 async def get_pokemon(name_or_id: str | int) -> dict:
