@@ -68,7 +68,12 @@ Ranks are configured via environment variables (env-only):
 ## Kurigram MTProto client and events registry
 
 ```python
-WORKERS = env_int("WORKERS", min(8, (os.cpu_count() or 4) * 2))
+def _default_workers() -> int:
+    cpu = os.process_cpu_count() or os.cpu_count() or 4
+    return max(4, min(32, cpu * 2))
+
+
+WORKERS = env_int("WORKERS", _default_workers())
 app = Client(
     "bot",
     api_id=API_ID,
@@ -83,7 +88,9 @@ unified `Mikobot.events` registry (`@on_message`, `@on_callback`, `@on_inline_qu
 `@on_chat_join_request`, `@on_chat_member_updated`). Rather than relying on separate dispatchers,
 one handler per update type walks the registry in registration order, running permission checks
 before handlers and supporting chaining where multiple plugins need to inspect the same update.
-Moderation settings and bot state persist directly to PostgreSQL, so all workers see the same state.
+Moderation settings and bot state persist directly to PostgreSQL, so the bot state is shared
+across restarts and deployments that point at the same database. `WORKERS` can be overridden with
+the `WORKERS` environment variable.
 
 ## Plugin discovery
 
@@ -143,11 +150,12 @@ creates the engine with `pool_recycle=1800` and optional `pool_pre_ping` (off by
 `create_all_tables()` imports every model module, calls `BASE.metadata.create_all(ENGINE)` and
 replays the indexes the modules requested.
 
-The pool is sized from the worker count rather than left at the SQLAlchemy default of 5 plus 10
-overflow. Data helpers run on `asyncio.to_thread` workers, of which there can be up to
-`min(32, cpu+4)`, so a chat busy enough to fill the default pool left later callers waiting for the
-full `pool_timeout` and then raising `TimeoutError`. `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` and
-`DB_POOL_TIMEOUT` override the defaults.
+The connection pool is sized for the bot's concurrent DB access rather than left at the SQLAlchemy
+default of 5 plus 10 overflow. Data helpers run on `asyncio.to_thread` workers (default executor
+size follows `WORKERS`), so a busy chat can issue several DB calls at once; with the default pool
+left too small, later callers would wait for the full `pool_timeout` and then raise `TimeoutError`.
+`DB_POOL_SIZE` defaults to `min(8, (os.cpu_count() or 4) * 2 + 4)`, `DB_MAX_OVERFLOW` defaults to
+`4`, and both (plus `DB_POOL_TIMEOUT`) can be overridden via environment variables.
 
 Every data helper is wrapped in `unit_of_work_guard`. `SESSION` is a thread-local scoped session and
 the worker threads are reused, so a Session outlives the call that opened it; without the guard, a

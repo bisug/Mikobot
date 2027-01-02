@@ -33,7 +33,7 @@ Configuration is resolved in this order, first hit wins:
 | `TOKEN` | string | Kurigram MTProto client session | From [@BotFather](https://t.me/BotFather) |
 | `OWNER_ID` | integer | Rank checks | Parsed with `int()`, a bad value raises at startup |
 | `DATABASE_URL` | string | `Database/sql` | `postgres://` and `postgresql://` are rewritten to `postgresql+psycopg://` |
-| `EVENT_LOGS` | integer | Logging plugins | Channel ID for bot-level events |
+| `EVENT_LOGS` | integer | Logging and error reporting | Channel ID for bot-level events and handler failure reports |
 | `MESSAGE_DUMP` | integer | Logging plugins | Dump chat ID |
 | `SUPPORT_CHAT` | string | Start and about keyboards | Username without the `@` |
 | `SUPPORT_ID` | integer | Boot message | Numeric support chat ID |
@@ -43,12 +43,13 @@ Configuration is resolved in this order, first hit wins:
 | Variable | Default | Description |
 | --- | --- | --- |
 | `ALLOW_CHATS` | `True` | Accept private chat usage |
-| `ALLOW_EXCL` | `True` | Accept excluded chat usage |
-| `DEL_CMDS` | `True` | Delete command messages from unprivileged users |
+| `ALLOW_EXCL` | `False` | Accept excluded chat usage |
+| `DEL_CMDS` | `False` | Delete command messages from unprivileged users |
 | `INFOPIC` | `True` | Use the image info card instead of a text card |
 | `STRICT_GBAN` | `True` | Enforce global bans in new groups |
 | `BAN_STICKER` | empty | Sticker file ID banned in every group |
 | `TEMP_DOWNLOAD_DIRECTORY` | `./` | Scratch directory for downloaded media |
+| `WORKERS` | `max(4, min(32, cpu*2))` | Pyrogram update workers and asyncio thread-pool size; default uses `os.process_cpu_count()` when available |
 | `DB_POOL_SIZE` | `min(8, cpu*2+4)` | Pooled connections held open |
 | `DB_MAX_OVERFLOW` | `4` | Extra connections above the pool size |
 | `DB_POOL_TIMEOUT` | `30` | Seconds a caller waits for a connection |

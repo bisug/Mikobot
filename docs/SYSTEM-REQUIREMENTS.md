@@ -44,7 +44,8 @@ groups, and anyone running the anti-NSFW checks on every image.
 
 The RAM figures in this document are estimates, not measurements of a live bot. They are derived
 from the worker count, the ONNX Runtime arena, and Pillow buffers. `WORKERS` defaults to
-`min(8, cpu*2)` in `Mikobot/__init__.py` and the shared HTTP client in `Mikobot/state.py` has a
+`max(4, min(32, cpu*2))` in `Mikobot/config.py` (using `os.process_cpu_count()` when available, so
+container CPU quotas are respected) and the shared HTTP client in `Mikobot/state.py` has a
 20 second timeout; both are set in code. Verify the memory figures with
 [How to measure your own usage](#how-to-measure-your-own-usage) before paying for more than you need.
 
@@ -66,8 +67,8 @@ What you give up:
   512 MB this is the largest single allocation in the process.
 - ffmpeg frame extraction for video and animated stickers is CPU-bound, and one shared vCPU means
   commands queue behind it.
-- `WORKERS` (default `min(8, cpu*2)`) sets both the client worker count and the thread pool size.
-  On one core, a high value means more context switching than replying; set `WORKERS=2` to cut it.
+- `WORKERS` (default `max(4, min(32, cpu*2))`, CPU/container-aware) sets both the client worker count and the thread pool size.
+  On one core, a high value means more context switching than replying; set `WORKERS=2` (or lower) to cut it.
 
 ## Recommended
 
@@ -204,7 +205,7 @@ If you are over budget, in order of impact:
    (reverse image search). See [PLUGINS.md](PLUGINS.md) for what each one pulls in.
 2. Set `LOG_LEVEL=WARNING` to reduce log volume. `LOGGER` is accepted but unused; the rotating
    file handler is always attached when the working directory is writable.
-3. Set `WORKERS=2` (default is `min(8, cpu*2)` in `Mikobot/__init__.py`). This sizes both the client
+3. Set `WORKERS=2` (default is `max(4, min(32, cpu*2))` in `Mikobot/config.py`). This sizes both the client
    worker pool and the thread executor; fewer threads means a smaller working set under burst.
 4. Move PostgreSQL to a managed instance. The local server process and its page cache are otherwise
    counted against the same vCPU and RAM as the bot.
