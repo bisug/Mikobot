@@ -49,7 +49,7 @@ Configuration is resolved in this order, first hit wins:
 | `STRICT_GBAN` | `True` | Enforce global bans in new groups |
 | `BAN_STICKER` | empty | Sticker file ID banned in every group |
 | `TEMP_DOWNLOAD_DIRECTORY` | `./` | Scratch directory for downloaded media |
-| `WORKERS` | `max(4, min(32, cpu*2))` | Pyrogram update workers and asyncio thread-pool size; default uses `os.process_cpu_count()` when available |
+| `WORKERS` | `min(32, max(2, cpu*2))` | Pyrogram update workers and asyncio thread-pool size; default uses `os.process_cpu_count()` when available |
 | `DB_POOL_SIZE` | `min(8, cpu*2+4)` | Pooled connections held open |
 | `DB_MAX_OVERFLOW` | `4` | Extra connections above the pool size |
 | `DB_POOL_TIMEOUT` | `30` | Seconds a caller waits for a connection |
