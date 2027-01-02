@@ -2,6 +2,7 @@ import asyncio
 import html
 import time
 from dataclasses import dataclass
+from urllib.parse import quote
 
 import httpx
 from cachetools import TTLCache
@@ -22,7 +23,7 @@ from Mikobot.logger import LOGGER
 from Mikobot.state import state
 
 API = "https://api.traveler.moe"
-REQUEST_TIMEOUT = 15
+REQUEST_TIMEOUT = 10
 
 PAGE_SIZE = 6
 ROSTER_TTL = 900
@@ -32,6 +33,7 @@ _DETAIL_CACHE: TTLCache[tuple[str, str], tuple[float, dict]] = TTLCache(
     maxsize=1000, ttl=ROSTER_TTL
 )
 _CHARACTER_NAME_CACHE: dict[str, object] = {}
+_SEARCH_CACHE: TTLCache[str, tuple[float, list]] = TTLCache(maxsize=512, ttl=ROSTER_TTL)
 
 LOOKUP_ERRORS = (httpx.HTTPError, ValueError, KeyError)
 
@@ -90,17 +92,8 @@ ENTITY_TYPES = {
             handler="artifact",
             image="pieces",
         ),
-        EntityType(
-            "consumables",
-            "Consumable",
-            "gconsumable",
-            "🍲",
-            handler="consumable",
-            grouped=True,
-        ),
         EntityType("materials", "Material", "gmaterial", "🪵", handler="material"),
         EntityType("enemies", "Enemy", "genemy", "👹", handler="enemy", image="icon"),
-        EntityType("domains", "Domain", "gdomain", "🏛️", handler="domain"),
         EntityType("nations", "Nation", "gnation", "🗺️", handler="nation", image="icon"),
         EntityType(
             "elements", "Element", "gelement", "⚗️", handler="element", image="icon"
@@ -232,10 +225,13 @@ async def _search(kind: str) -> list:
 async def _search_all(query: str) -> list:
     """Search across all supported collections."""
     query_clean = query.casefold().strip()
+    cached = _SEARCH_CACHE.get(query_clean)
+    if cached and cached[0] > time.monotonic():
+        return cached[1]
 
     if len(query_clean) >= 2:
         try:
-            res = await _fetch(f"search?q={query_clean}")
+            res = await _fetch(f"search?q={quote(query_clean)}")
             if isinstance(res, dict) and "results" in res:
                 all_matches = []
                 for kind, items in res["results"].items():
@@ -251,6 +247,10 @@ async def _search_all(query: str) -> list:
                                 rec["_kind"] = kind
                                 all_matches.append(rec)
                 if all_matches:
+                    _SEARCH_CACHE[query_clean] = (
+                        time.monotonic() + ROSTER_TTL,
+                        all_matches,
+                    )
                     return all_matches
         except LOOKUP_ERRORS:
             pass
@@ -286,6 +286,7 @@ async def _search_all(query: str) -> list:
         return 4
 
     all_matches.sort(key=score)
+    _SEARCH_CACHE[query_clean] = (time.monotonic() + ROSTER_TTL, all_matches)
     return all_matches
 
 
@@ -401,15 +402,7 @@ def _image_url(entry: dict, kind: str, slot: str = "") -> str | None:
                 p_img = piece_data.get("img")
                 if isinstance(p_img, str) and p_img.startswith("http"):
                     return p_img
-
-    record_id = str(entry.get("key") or entry.get("id", ""))
-    entity = ENTITY_TYPES.get(kind)
-    if not record_id or entity is None or not entity.image:
-        return None
-    if entity.image == "pieces":
-        piece = slot or ARTIFACT_PIECES[0][0]
-        return f"{API}/{kind}/{record_id}/{piece}"
-    return f"{API}/{kind}/{record_id}/{entity.image}"
+    return None
 
 
 async def _character_names() -> dict:
@@ -778,22 +771,6 @@ def _render_element(entry: dict) -> tuple[str, InlineKeyboardMarkup, str | None]
     return "\n".join(lines).strip(), _card_close("elements"), img_url
 
 
-def _render_domain(entry: dict) -> tuple[str, InlineKeyboardMarkup, str | None]:
-    name = html_escape(entry.get("name", "Unknown"))
-    lines = [f"🏛️ <b>{name}</b>\n"]
-    lines.append("<b>Details</b>")
-    if entry.get("type"):
-        lines.append(f"• <b>Type:</b> {html_escape(entry['type'])}")
-    if entry.get("nation"):
-        lines.append(f"• <b>Nation:</b> {html_escape(entry['nation'])}")
-    if entry.get("location"):
-        lines.append(f"• <b>Location:</b> {html_escape(entry['location'])}")
-    desc = entry.get("description")
-    if desc:
-        lines.append(f"\n<blockquote>{html_escape(_cut(desc, 500))}</blockquote>")
-    return "\n".join(lines).strip(), _card_close("domains"), None
-
-
 RENDERERS = {
     "characters": lambda e: _render_character(e, "bio"),
     "weapons": _render_weapon,
@@ -802,8 +779,6 @@ RENDERERS = {
     "enemies": _render_enemy,
     "nations": _render_nation,
     "elements": _render_element,
-    "domains": _render_domain,
-    "consumables": _render_material,
 }
 
 
@@ -812,9 +787,9 @@ def _format_list_text(
 ) -> str:
     """HTML message for search lists so edits happen in-place without flicker."""
     return (
-        f'<b>{title}</b> · <i>{total_count} match(es) for "{html_escape(query)}"</i>\n'
-        f"Page {page} of {total_pages}\n\n"
-        f"<i>Tap an item to view details:</i>"
+        f"<b>{title}</b>\n"
+        f"Results for <code>{html_escape(query)}</code> · {total_count} found · page {page}/{total_pages}\n\n"
+        "Tap an item to view details."
     )
 
 
@@ -940,16 +915,37 @@ async def _run_lookup(message: Message, query: str, kind: str | None):
         title, list_kind = "Genshin Search", "all"
     else:
         entity = ENTITY_TYPES[kind]
-        try:
-            entries = await _search(kind)
-        except LOOKUP_ERRORS as err:
-            LOGGER.warning("Genshin %s lookup failed: %s", kind, err)
-            await _replace(status, "The lookup service is not responding right now.")
-            return
-        if not entries:
-            await _replace(status, f"No {entity.label.lower()} data available.")
-            return
-        matches = _match(entries, query)
+        matches = []
+        # Fast path: API search, filtered to the requested kind.
+        query_clean = query.casefold().strip()
+        if len(query_clean) >= 2:
+            try:
+                res = await _fetch(f"search?q={quote(query_clean)}")
+                if isinstance(res, dict) and "results" in res:
+                    for item in res["results"].get(kind) or []:
+                        if isinstance(item, dict):
+                            rec = dict(item)
+                            slug = rec.get("key") or rec.get("id")
+                            if slug:
+                                rec["id"] = str(slug)
+                                rec["key"] = str(slug)
+                                rec["_kind"] = kind
+                                matches.append(rec)
+            except LOOKUP_ERRORS:
+                matches = []
+        if not matches:
+            try:
+                entries = await _search(kind)
+            except LOOKUP_ERRORS as err:
+                LOGGER.warning("Genshin %s lookup failed: %s", kind, err)
+                await _replace(
+                    status, "The lookup service is not responding right now."
+                )
+                return
+            if not entries:
+                await _replace(status, f"No {entity.label.lower()} data available.")
+                return
+            matches = _match(entries, query)
         if not matches:
             await _replace(
                 status,
@@ -964,17 +960,21 @@ async def _run_lookup(message: Message, query: str, kind: str | None):
         shown, page, total = _paginate(matches, 1)
         text = _format_list_text(title, query, len(matches), page, total)
         markup = _list_keyboard(list_kind, query, 1, total, shown)
-        await message.reply_text(
-            text=text,
-            reply_markup=markup,
-            parse_mode=ParseMode.HTML,
-            message_thread_id=thread_id,
-            link_preview_options=LinkPreviewOptions(is_disabled=True),
-        )
         try:
-            await status.delete()
+            await status.edit_text(
+                text=text,
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML,
+                link_preview_options=LinkPreviewOptions(is_disabled=True),
+            )
         except RPCError:
-            pass
+            await message.reply_text(
+                text=text,
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML,
+                message_thread_id=thread_id,
+                link_preview_options=LinkPreviewOptions(is_disabled=True),
+            )
     else:
         record = matches[0]
         detail_kind = record.get("_kind", "characters") if kind is None else kind
@@ -986,12 +986,29 @@ async def _run_lookup(message: Message, query: str, kind: str | None):
         except LOOKUP_ERRORS:
             pass
         text, markup, img_url = RENDERERS[detail_kind](record)
-        sent = await _send_card(message.chat.id, text, img_url, markup, thread_id)
-        if sent is not None:
-            try:
-                await status.delete()
-            except RPCError:
-                pass
+        if img_url:
+            sent = await _send_card(message.chat.id, text, img_url, markup, thread_id)
+            if sent is not None:
+                try:
+                    await status.delete()
+                except RPCError:
+                    pass
+            return
+        try:
+            await status.edit_text(
+                text=text,
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML,
+                link_preview_options=LinkPreviewOptions(is_disabled=True),
+            )
+        except RPCError:
+            await message.reply_text(
+                text=text,
+                reply_markup=markup,
+                parse_mode=ParseMode.HTML,
+                message_thread_id=thread_id,
+                link_preview_options=LinkPreviewOptions(is_disabled=True),
+            )
 
 
 async def _universal_lookup(message: Message, query: str):
@@ -1028,10 +1045,8 @@ async def genshin_universal(client, message: Message):
             "<code>/gchar</code>: characters\n"
             "<code>/gweapon</code>: weapons\n"
             "<code>/gartifact</code>: artifact sets\n"
-            "<code>/gconsumable</code>: consumables\n"
             "<code>/gmaterial</code>: materials\n"
             "<code>/genemy</code>: enemies\n"
-            "<code>/gdomain</code>: domains\n"
             "<code>/gnation</code>: nations\n"
             "<code>/gelement</code>: elements",
             parse_mode=ParseMode.HTML,
@@ -1055,11 +1070,6 @@ async def genshin_artifact(client, message: Message):
     await _lookup(message, "artifacts")
 
 
-@on_message(filters.command(["gconsumable", "gfood"]), chained=True)
-async def genshin_consumable(client, message: Message):
-    await _lookup(message, "consumables")
-
-
 @on_message(filters.command("gmaterial"), chained=True)
 async def genshin_material(client, message: Message):
     await _lookup(message, "materials")
@@ -1068,11 +1078,6 @@ async def genshin_material(client, message: Message):
 @on_message(filters.command("genemy"), chained=True)
 async def genshin_enemy(client, message: Message):
     await _lookup(message, "enemies")
-
-
-@on_message(filters.command("gdomain"), chained=True)
-async def genshin_domain(client, message: Message):
-    await _lookup(message, "domains")
 
 
 @on_message(filters.command("gnation"), chained=True)
@@ -1232,10 +1237,8 @@ Commands:
 /gchar <name>: Search characters, including talents, constellations, and ascension.
 /gweapon <name>: Search weapons for type, base attack, substat, and passive.
 /gartifact <name>: Search artifact sets and their bonuses.
-/gconsumable <name>: Search food, potions, and effects.
 /gmaterial <name>: Search materials and the characters that use them.
 /genemy <name>: Search enemies for family, faction, and drops.
-/gdomain <name>: Search domains for type, location, and rewards.
 /gnation <name>: Search nations for archon and ruling body.
 /gelement <name>: Search elements for reactions and descriptions.
 
